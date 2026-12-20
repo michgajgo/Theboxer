@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 const mode=process.argv[2],dev=mode==='dev',gray=mode==='gray',unity=mode==='unity'
 const dir=dev?'lab':gray?'gray':unity?'unity-dist':'dist'
 mkdirSync(dir,{recursive:true})
-for(const target of ['index.html','cover.png','ink.woff','pose','licenses',...(!gray&&!unity?['art']:[])]){
+for(const target of ['index.html','cover.png','ink.woff','audio','pose','licenses',...(!gray&&!unity?['art']:[])]){
   if(existsSync('public/'+target))cpSync('public/'+target,dir+'/'+target,{recursive:true})
 }
 cpSync('node_modules/@mediapipe/tasks-vision/wasm',dir+'/pose',{recursive:true})

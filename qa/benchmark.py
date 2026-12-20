@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(args.url)
-    page.evaluate('rehearse()')
+    page.evaluate('rehearse().then(()=>matchEngine.resume())')
     output=page.evaluate("""async count=>{
       document.querySelector('main').hidden=true
       const m=window.matchEngine,ms=[]

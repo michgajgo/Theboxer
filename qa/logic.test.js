@@ -442,3 +442,74 @@ test('delayed feedback updates the matching tactic only, memory survives a round
   assert.ok(ai.memory.get('attack/pocket/guard/B')<old)
   ai.reset();assert.equal(ai.memory.size,1);assert.equal(new Rival().memory.size,0)
 })
+function croppedFrame(...args){
+ const a=frame(...args)
+ delete a[0].p[23];delete a[0].p[24]
+ return a
+}
+function chestOnly(lead=1){
+ const t=new Tracker()
+ for(let i=0;i<=700;i+=50)t.read(croppedFrame(lead),i)
+ return t
+}
+test('chest crop calibrates either lead without hips and still rejects empty, second and unstable poses',()=>{
+ for(const lead of [1,-1]){
+  const tr=chestOnly(lead)
+  assert.equal(tr.base.lead,lead)
+  assert.equal(tr.read(croppedFrame(lead,lead,'straight',1),755).input.attack.kind,'jab')
+  assert.ok(tr.read([],810).hint)
+  assert.ok(tr.read([...croppedFrame(),...croppedFrame()],850).hint)
+  for(let i=0;i<20;i++){
+   const f=croppedFrame()
+   if(i%2)f[0].p[0].y+=.14
+   assert.ok(tr.read(f,900+i*80).hint)
+  }
+ }
+})
+test('leg-free duck and turn, no false forward step when hips reappear',()=>{
+ const tr=chestOnly(),a=croppedFrame()
+ for(const j of a[0].p)if(j)j.y+=.12
+ const d=tr.read(a,800).input
+ assert.ok(d.duck>.8&&!d.attack)
+ const re=frame()
+ re[0].p[23].y=re[0].p[24].y=.93
+ close(tr.read(re,850).input.forward,0)
+ const twist=croppedFrame();twist[0].w[12].z=.18
+ assert.ok(!tr.read(twist,900).input.orbit)
+ assert.ok(tr.read(twist,1190).input.orbit>.3)
+})
+test('three alternating short arm pumps trigger a run; guard cancels it',()=>{
+ const tr=chestOnly()
+ for(let i=0;i<3;i++){
+  const a=croppedFrame()
+  a[0].p[15].y=i%2?.51:.35;a[0].p[16].y=i%2?.35:.51
+  const x=tr.read(a,810+i*210).input
+  assert.equal(!!x.run,i===2);assert.equal(x.attack,null)
+ }
+ assert.ok(!tr.read(croppedFrame(1,1,'guard'),1340).input.run)
+})
+test('short sprint gains ground but brakes in striking range',()=>{
+ const m=game(3.4);m.accept({...idle(),run:true,forward:1,touch:true})
+ m.tick(.55);assert.ok(m.f[0].velocity.length()>1.9)
+ m.tick(.8);assert.ok(m.f[0].velocity.length()<1.15)
+ m.tick(.45);assert.ok(m.f[0].pos.distanceTo(m.f[1].pos)>=.829)
+})
+test('opponent leads lateral escapes and closes large gaps with a controlled sprint',()=>{
+ const r=new Rival(()=>.61)
+ const seen={distance:3,guard:false,hurt:false,edge:1,foeEdge:3.8,lateral:.76}
+ let x
+ for(let i=0;i<70;i++)x=r.decide(.01,seen)
+ assert.ok(x.side>.55&&!x.run)
+ for(let i=0;i<80;i++)x=r.decide(.01,{...seen,lateral:0})
+ assert.ok(x.run)
+})
+test('a visible miss creates a delayed counter opportunity only once',()=>{
+ const r=new Rival(()=>.1)
+ const miss={distance:1.15,outcome:'miss',sequence:33,edge:0,attacking:true,guard:false}
+ for(let i=0;i<14;i++)r.decide(.01,miss)
+ assert.equal(r.lastMiss,null)
+ const actions=Array.from({length:10},()=>r.decide(.01,miss)).filter(x=>x.attack)
+ assert.equal(r.lastMiss,33)
+ assert.deepEqual(actions.map(x=>x.attack.kind),['cross'])
+ assert.ok(!r.maneuver&&r.counter<=0)
+})

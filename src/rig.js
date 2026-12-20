@@ -16,7 +16,7 @@ function solve(start,end,pole,a,b){
 }
 export function actor(index){
   return {index,pos:v(0,0,[.563,-.563,0][index]),yaw:[Math.PI,0,1.57][index],lead:1,guard:0,
-    sway:0,duck:0,retreat:0,nextFoot:0,stride:0,pull:0,tilt:0,nod:0,turn:0,gaze:0,feint:0,velocity:v(),fall:0,hurt:0,feet:[],arms:[],swing:null,stress:0,wear:0,cool:0,walk:0}
+    sway:0,duck:0,retreat:0,nextFoot:0,stride:0,run:0,pull:0,tilt:0,nod:0,turn:0,gaze:0,feint:0,velocity:v(),fall:0,impact:1,fold:0,hurt:0,feet:[],arms:[],swing:null,stress:0,wear:0,cool:0,walk:0}
 }
 // One support foot stays planted. Predict the next placement from velocity,
 // then ease the landing and rotate the sole from heel lift to toe contact.
@@ -34,10 +34,10 @@ function feet(f,targets,dt){
     if(drift[j]<limit*.54||drift[1-j]>drift[j]+.16)j=1-j
     const s=steps[j],back=f.retreat>.1
     s.time=0;s.from=s.point.clone()
-    s.duration=back?.198-.033*f.walk:.145-.025*f.walk
-    const ahead=f.velocity.clone().multiplyScalar(s.duration*1.12).clampLength(0,.223)
+    s.duration=back?.198-.033*f.walk:.145-.025*f.walk-.022*f.run
+    const ahead=f.velocity.clone().multiplyScalar(s.duration*1.12).clampLength(0,.223+.045*f.run)
     s.target=targets[j].clone().add(ahead)
-    s.height=back?.056:.042+.014*f.walk
+    s.height=back?.056:.042+.014*f.walk+.084*f.run
     s.direction=f.forward<0?-1:1
     f.nextFoot=1-j
   }
@@ -51,6 +51,8 @@ function feet(f,targets,dt){
 }
 export function rig(f,t,dt=0,directive={}){
   const ref=f.index===2,sm=f.swing,fall=f.fall,breath=Math.sin(t*3.6+f.index*2)
+  const shock=f.hurt*(1-fall),fold=f.fold*shock
+  const bounce=ref?0:(1-fall)*(1-f.retreat)*(.012*Math.sin(7.6*t+f.index*2)+.006*Math.sin(14.1*t))
   const clock=sm?sm.age/sm.duration:0
   const extension=sm?.stopAt!=null
     ?sm.stopAt*smooth((1-clock)/(1-sm.stopTime))
@@ -61,20 +63,21 @@ export function rig(f,t,dt=0,directive={}){
   const pivot=check?Math.sin(Math.PI*clock)**2:0
   const pull=f.pull*(1-extension)
   const load=rising?smooth(clock/.22)*smooth((.52-clock)/.3):0
-  const dip=f.duck*(1-extension)+.46*load+(over?.38*extension:0)
+  const dip=.34*fold+f.duck*(1-extension)+.46*load+(over?.38*extension:0)
+  const rush=f.run*(1-extension)*(1-fall)
   const back=f.retreat,relax=back*(1-fall),travel=f.walk*back
   const targets=[1,-1].map(s=>local(f.pos,q,s*(ref?.133:.175-.043*relax),.078,
     ref?.036*s:f.lead*s*(.2+.1*fall-.068*relax)-.12*fall))
   feet(f,targets,dt)
   const shift=.014*breath-.032*f.walk*f.stride+f.sway*.045+.064*pivot*f.lead
-  const hip=local(f.pos,q,shift, (ref?.975:.913)+.009*breath-.475*fall-.029*f.walk-.04*f.hurt-.267*dip+.014*travel*Math.abs(f.stride),.042*extension+.019*f.feint+.023*relax-.073*pull)
+  const hip=local(f.pos,q,shift, (ref?.975:.913)+bounce+.009*breath-.475*fall-.029*f.walk-.04*f.hurt-.267*dip+.014*travel*Math.abs(f.stride)+rush*(.059*Math.abs(f.stride)-.034),.042*extension+.019*f.feint+.023*relax-.073*pull)
   const roll=(1-extension)*(1-fall)*(1-f.hurt)*(.032*Math.sin(t*2.34+f.index*3)+.024*breath)
-  const torso=rot(.115+.16*extension+.55*fall-.23*f.hurt+.31*roll+.226*dip+.065*f.feint+.025*relax-.228*pull,(1-.57*relax)*twist+.074*f.stride*travel+.23*f.turn*(1-extension)-.14*f.feint-.19*f.lead*pivot,-f.sway*.52+(over?.21*sm.hand*extension:0)+.09*f.hurt+roll)
+  const torso=rot(.115+.17*rush+.16*extension+.55*fall-.23*shock+.41*fold+.31*roll+.226*dip+.065*f.feint+.025*relax-.228*pull,(1-.57*relax)*twist+.074*f.stride*travel+.215*f.stride*rush+.23*f.turn*(1-extension)-.14*f.feint-.19*f.lead*pivot,-f.sway*.52+(over?.21*sm.hand*extension:0)+.12*shock*f.impact+roll)
   if(ref)torso.copy(rot(.028,0,0))
   const chestQ=q.clone().multiply(torso)
   const pelvisQ=q.clone().multiply(rot(0,twist*.48-.31*pivot*f.lead+.1*f.turn))
   const spineQ=pelvisQ.clone().slerp(chestQ,.72)
-  const headQ=q.clone().multiply(rot(ref?0:.15+.42*fall-.26*f.hurt+.28*f.nod,ref?directive.look||0:twist*.18+.38*f.gaze,-.13*f.sway-.25*f.tilt))
+  const headQ=q.clone().multiply(rot(ref?0:.15+.42*fall-.23*shock+.28*fold+.28*f.nod,ref?directive.look||0:twist*.18+.38*f.gaze+.29*shock*f.impact,-.13*f.sway-.25*f.tilt))
   const spine=local(hip,pelvisQ,0,.09,0),chest=local(spine,spineQ,0,.16,0)
   const neck=local(chest,chestQ,0,.35,.015),skull=local(neck,headQ,0,.065,.02)
   const head=local(skull,headQ,0,.067,.045)
@@ -94,6 +97,11 @@ export function rig(f,t,dt=0,directive={}){
     const g=f.guard,arm=f.arms[j],active=sm&&sm.hand===s
     const rest=v(s*(.204-.056*g),1.418+.17*g+.033*front+.021*breath,.281+.05*front+.056*g)
     if(!ref&&!arm){
+      // The free hand returns to the jaw while the attacking shoulder rolls.
+      if(!active){
+        rest.y+=.081*extension+.035*(front<0?1:0)*(1-g)+bounce
+        rest.x-=s*.042*extension
+      }
       rest.x+=.013*Math.sin(t*4+.83*s)
       rest.z+=.014*Math.sin(t*5+s+f.index)
     }
@@ -103,6 +111,8 @@ export function rig(f,t,dt=0,directive={}){
     }
     if(!ref){
       rest.x+=.21*f.sway*(1-extension)
+      rest.y-=rush*(.112+.071*s*f.stride)
+      rest.z+=.165*rush*f.stride*s
       rest.y-=.25*dip+.21*relax
       rest.z+=.051*travel*s*f.stride-.023*relax
       rest.z-=.12*pull
@@ -148,7 +158,7 @@ export function refMotion(phase,time,result){
     step=smooth((time-1.72)*.83)
     lift=.68*smooth((time-2.62)*4)*smooth((3.42-time)*4)
   }else if(phase==='count'){point=.5+.46*Math.cos(time*Math.PI*2)}
-  else if(phase==='fight'){step=1}
+  else if(phase==='fight'){step=1;look=.47*Math.sin(time*2.15)}
   else if(phase==='break'){step=.63;stretch=smooth(time*4)*smooth((1.4-time)*3)}
   else if(phase==='end'){
     stretch=smooth(time*3);lift=result?.winner<0?.48:smooth((time-1)*2)

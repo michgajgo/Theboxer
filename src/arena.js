@@ -30,6 +30,17 @@ void main(){
  float cone=1.-smoothstep(.04,.55,length(tex-.5));
  float value=baked.r*(.485+.43*cone)*(.94+.46*fabric*detail+.052*weave.x*weave.y);
  vec3 result=vec3(.80,.885,.99)*value+sheen*vec3(.092,.104,.124)*(1.15-rough)*cone;
+ // Screen-printed perimeter markings, worn through to the canvas.
+ vec2 planar=abs(world.xz);
+ float dist=max(max(planar.x,planar.y),dot(planar,vec2(.70710678)));
+ float aa=max(.002,fwidth(dist));
+ float stripe=1.-smoothstep(.027,.027+aa,abs(dist-3.91));
+ stripe+=1.-smoothstep(.008,.008+aa,abs(dist-3.83));
+ float centre=1.-smoothstep(.018,.018+aa,abs(dist-1.2));
+ float corners=smoothstep(3.92,4.,abs(world.z));
+ vec3 pigment=mix(vec3(.46,.54,.61),mix(vec3(.42,.086,.059),vec3(.052,.21,.39),step(0.,world.z)),corners);
+ float mask=clamp(stripe*.63+centre*.29+corners*.56,0.,1.)*smoothstep(.11,.7,baked.g+fabric);
+ result=mix(result,pigment*(.85+fabric),mask);
  gl_FragColor=vec4(result,1.);
 }`
 // Project the feet, pelvis and upper body into blurred footprints using a single instanced draw.
@@ -96,7 +107,8 @@ export function arena(scene,cage,maps){
          if(depth<.58)discard;
          float fold=texture2D(grain,t*2.).g-.5;
          float key=max(dot(normalize(n+vec3(.08*fold,.21*fold,0.)),vec3(-.46,.84,.29)),.0);
-         vec3 c=sqrt(tint)*(.21+.67*key)+vec3(.18,.21,.23)*pow(key,12.);
+         float stitch=step(.55,fract(t.y*67.))*(1.-smoothstep(.004,.009,abs(fract(t.x*2.)-.5)));
+         vec3 c=sqrt(tint)*(.28+.74*key+.47*fold)+.12*stitch+vec3(.18,.21,.23)*pow(key,12.);
          gl_FragColor=vec4(c,1.);
        }`})
    }

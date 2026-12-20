@@ -2,7 +2,7 @@
 import {actor,rig,refMotion,clamp} from '../src/rig.js'
 import {writeFileSync} from 'node:fs'
 const out={}
-for(let clip of ['Guard','Breath','Jab','Cross','LeftHook','RightHook','LeftUppercut','RightUppercut','SlipL','SlipR','Duck','LeftOverhand','RightOverhand','CheckHook','WeaveL','WeaveR','Pullback','NeutralRetreat','Recoil','Down','Advance','Retreat','SideL','SideR','Signal','Break','Count','Verdict']){
+for(let clip of ['Guard','Breath','Rush','Jab','Cross','LeftHook','RightHook','LeftUppercut','RightUppercut','SlipL','SlipR','Duck','LeftOverhand','RightOverhand','CheckHook','WeaveL','WeaveR','Pullback','NeutralRetreat','Recoil','Down','Advance','Retreat','SideL','SideR','Signal','Break','Count','Verdict']){
  const ref=['Signal','Break','Count','Verdict'].includes(clip)
  const a=actor(ref?2:1);a.yaw=0;a.pos.set(0,0,0)
  const kind=({Jab:'jab',Cross:'cross',LeftHook:'hook',RightHook:'hook',LeftUppercut:'uppercut',RightUppercut:'uppercut',LeftOverhand:'overhand',RightOverhand:'overhand',CheckHook:'check'})[clip]
@@ -22,6 +22,10 @@ for(let clip of ['Guard','Breath','Jab','Cross','LeftHook','RightHook','LeftUppe
    if(clip==='Down')a.fall=clamp(4*wave)
    a.pos.z=({Advance:1,Retreat:-1}[clip]||0)*.57*h
    a.pos.x=({SideL:1,SideR:-1}[clip]||0)*.42*h
+   if(clip==='Rush'){
+     a.run=a.walk=wave;a.velocity.z=2.25*wave;a.forward=wave
+     a.pos.z=2.25*dur*(1-Math.cos(h*Math.PI))/(2*Math.PI)
+   }
    if(clip==='NeutralRetreat'){
      a.retreat=Math.min(1,wave*2.4);a.walk=wave
      a.velocity.z=-1.2*wave;a.forward=-a.walk;a.pos.z=-1.2*dur*(1-Math.cos(h*Math.PI))/Math.PI

@@ -1,53 +1,103 @@
+// The crowd buses stay muted while waiting for the first stable camera pose.
 export function sound(audio){
-  // Reuse a short noise buffer. Choose a different section for each leather impact.
-  const noise=audio?.createBuffer(1,Math.floor(audio.sampleRate*.65),audio.sampleRate)
-  if(noise){
-    const samples=noise.getChannelData(0)
-    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  if(!audio)return Object.assign(()=>{},{active(){}})
+  const {sampleRate:sr}=audio
+  const master=audio.createGain(),out=audio.createDynamicsCompressor()
+  out.threshold.value=-14;out.knee.value=8;out.ratio.value=5;out.attack.value=.003;out.release.value=.17
+  master.gain.value=0;master.connect(out).connect(audio.destination)
+  const room=audio.createConvolver(),tail=audio.createGain()
+  const ir=audio.createBuffer(2,Math.floor(sr*.86),sr)
+  for(let c=0;c<2;c++){
+    const channel=ir.getChannelData(c)
+    let smooth=0
+    for(let i=Math.floor(.03*sr);i<channel.length;i++){
+      smooth=.68*smooth+.32*(Math.random()*2-1)
+      channel[i]=smooth*Math.exp(-i*7.4/sr)
+    }
+    for(const t of [.036,.057,.097,.116])channel[Math.floor(sr*(t+c*.0027))]+=.7
   }
-  function burst(hz,volume,decay,attack=.002,slide=.58){
-    if(!audio)return
-    const at=audio.currentTime,source=audio.createBufferSource(),gain=audio.createGain()
-    const filter=audio.createBiquadFilter()
-    filter.type='bandpass';filter.Q.value=.8
+  room.buffer=ir;room.connect(tail).connect(master);tail.gain.value=.23
+  const noise=audio.createBuffer(1,Math.floor(sr*.93),sr)
+  const samples=noise.getChannelData(0)
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  let active=false,crowd,roar,lastCheer=-10,ended=false
+  const ambience=audio.createGain();ambience.connect(master);ambience.gain.value=.068
+  async function load(name){
+    const r=await fetch('./audio/'+name+'.mp3')
+    if(!r.ok)throw Error(name)
+    return audio.decodeAudioData(await r.arrayBuffer())
+  }
+  function startCrowd(){
+    if(!active||!crowd||ended)return
+    const s=audio.createBufferSource()
+    s.buffer=crowd;s.loop=true;s.connect(ambience);s.start()
+    crowd=null
+  }
+  load('stands').then(buffer=>{crowd=buffer;startCrowd()}).catch(()=>{})
+  load('roar').then(buffer=>roar=buffer).catch(()=>{})
+  function cheer(power){
+    const t=audio.currentTime
+    if(!roar||!active||t-lastCheer<(power>.52?.32:1.6))return
+    lastCheer=t
+    const s=audio.createBufferSource(),g=audio.createGain()
+    s.buffer=roar;s.playbackRate.value=.93+Math.random()*.16
+    g.gain.value=power;s.connect(g).connect(master);s.start(t+.1)
+  }
+  function envelope(source,volume,attack,decay,at,pan){
+    const gain=audio.createGain(),ear=audio.createStereoPanner()
+    gain.gain.setValueAtTime(.00001,at);gain.gain.linearRampToValueAtTime(volume,at+attack)
+    gain.gain.exponentialRampToValueAtTime(.00001,at+decay)
+    ear.pan.value=pan;source.connect(gain).connect(ear);ear.connect(master);ear.connect(room)
+  }
+  function burst(hz,volume,decay,attack=.002,slide=.58,pan=0,delay=0){
+    const at=audio.currentTime+delay,source=audio.createBufferSource(),filter=audio.createBiquadFilter()
+    filter.type='bandpass';filter.Q.value=.86
     filter.frequency.setValueAtTime(hz,at);filter.frequency.exponentialRampToValueAtTime(hz*slide,at+decay)
-    gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(volume,at+attack)
-    gain.gain.exponentialRampToValueAtTime(.0001,at+decay)
-    source.buffer=noise;source.connect(filter).connect(gain).connect(audio.destination)
+    source.buffer=noise;source.connect(filter)
+    envelope(filter,volume,attack,decay,at,pan)
     source.start(at,Math.random()*.23,decay)
   }
-  function tone(freq,volume,decay,slide=1){
-    if(!audio)return
-    const at=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain()
+  function tone(freq,volume,decay,slide=1,delay=0){
+    const at=audio.currentTime+delay,osc=audio.createOscillator()
     osc.frequency.setValueAtTime(freq,at);osc.frequency.exponentialRampToValueAtTime(freq*slide,at+decay)
-    gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.005)
-    gain.gain.exponentialRampToValueAtTime(.0001,at+decay)
-    osc.connect(gain).connect(audio.destination);osc.start(at);osc.stop(at+decay+.01)
+    envelope(osc,volume,.003,decay,at,0);osc.start(at);osc.stop(at+decay+.01)
   }
-  function say(text){
-    if(!window.speechSynthesis)return
-    speechSynthesis.cancel()
-    const voice=new SpeechSynthesisUtterance(text);voice.lang='ko-KR';voice.rate=1.08
-    const local=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.startsWith('ko'))
-    if(local)voice.voice=local
-    speechSynthesis.speak(voice)
+  function bell(delay){
+    burst(4600,.26,.105,.001,.35,0,delay)
+    for(const [i,hz] of [718,720.7,1156,1526,2087,2873,3790].entries())tone(hz,.105/(1+i*.49),2.9-i*.31,.999,delay)
   }
-  return (event,data)=>{
-    if(event==='bell')for(const [i,hz] of [749,1134,1491,2077,2763].entries())tone(hz,.15/(i+1),2.25-i*.28)
-    if(event==='swing')burst(530,.14,.22,.054,3.4)
-    if(event==='step'){burst(1250,.062,.14,.016);tone(107,.034,.082,.56)}
+  function emit(event,data){
+    const p=.93+Math.random()*.15
+    if(event==='bell')bell(0)
+    if(event==='swing'){
+      burst(440*p,.13,.23,.059,3.2,data*.46)
+      burst(1490*p,.066,.32,.031,.56,data*.13,.025)
+    }
+    if(event==='step'){burst(1540*p,.081,.21,.016);tone(108*p,.04,.104,.54)}
     if(event==='hit'){
-      const weight=Math.min(1,data*.69),pitch=1+Math.random()*.12
-      tone(138*pitch,.32*weight,.23,.36)
-      burst(560,.84*weight,.165);burst(3070*pitch,.43,.078)
+      const weight=Math.min(1,data*.69)
+      tone(156*p,.36*weight,.23,.37)
+      burst(674*p,.79*weight,.173);burst(3850*p,.46,.091)
+      burst(294*p,.7*weight,.24,.007,.76,0,.017)
+      if(weight>.64)cheer(.12*weight)
     }
-    if(event==='block'){burst(1110,.52,.135);burst(4800,.22,.064);tone(211,.12,.096,.48)}
-    if(event==='break')say('브레이크')
-    if(event==='warning')say('스톱. 벨트 아래입니다.')
-    if(event==='number')say(['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'][data])
+    if(event==='block'){burst(1210,.5,.167);burst(4800,.21,.08);tone(207,.12,.103,.48)}
+    if(event==='count'){
+      cheer(.56)
+      burst(178,.88,.56,.011,.5,0,.32);tone(114,.23,.41,.4,.34)
+    }
+    if(event==='warning'||event==='break'){burst(2400,.15,.135);burst(1620,.13,.1,.003,.57,0,.13)}
     if(event==='result'){
-      const reason={KO:'케이오',TKO:'티 케이 오',decision:'판정',technicalDecision:'기술 판정',DQ:'실격'}[data.method]
-      say(data.winner<0?({noDecision:'무판정',technicalDraw:'기술 무승부'}[data.method]||'무승부'):(data.winner===0?'청 코너, 당신의 ':'홍 코너, 상대의 ')+reason+' 승리')
+      ended=true;cheer(.68)
+      if(['KO','TKO'].includes(data.method)){bell(.12);bell(.48);bell(.84)}
+      ambience.gain.setTargetAtTime(0,audio.currentTime+4,1)
+      master.gain.setTargetAtTime(0,audio.currentTime+6,.6)
     }
   }
+  emit.active=on=>{
+    active=on
+    master.gain.setTargetAtTime(on?1:0,audio.currentTime,.018)
+    if(on)startCrowd()
+  }
+  return emit
 }

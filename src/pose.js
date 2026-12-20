@@ -30,17 +30,26 @@ export class Tracker{
   constructor(){this.clearProfile();this.reset()}
   clearProfile(){this.lastLead=null;this.profile=[{},{}]}
   reset(){this.raisedLeg=0;this.pulse=0;this.base=null;this.stable=[];this.last=0;this.flush()}
-  flush(){this.turnSince=0;this.history=[];this.locks=[false,false];this.cool=0}
+  flush(){this.beats=[];this.runUntil=0;this.turnSince=0;this.history=[];this.locks=[false,false];this.cool=0}
   reject(hint){this.reset();return {hint}}
   read(poses,t,aspect=4/3){
     if(poses.length!==1)return this.reject(poses.length?'한 명만 화면 안에':'화면 중앙에 서세요')
     const {p,w}=poses[0]
-    if(![0,11,12,23,24].every(i=>valid(p[i]))||!w||![11,12].every(j=>Number.isFinite(w[j]?.z)))return this.reject('한 걸음 뒤로')
+    if(![0,11,12].every(i=>valid(p[i]))||!w||![11,12].every(j=>Number.isFinite(w[j]?.z)))return this.reject('얼굴과 양쪽 어깨가 보이게')
     const x=avg(p[11].x,p[12].x),y=avg(p[11].y,p[12].y)
-    const size=avg(p[23].y,p[24].y)-y,span=Math.abs(p[11].x-p[12].x)*aspect
-    if(size>.57||p[0].y<.07||span>.6)return this.reject('한 걸음 뒤로')
-    if(size<.16||span<.11)return this.reject('조금 더 가까이')
     if(t-this.last>340)this.reset()
+    // Keep the same ruler when hips cross the lower edge of the image.
+    const visibleHip=[23,24].every(i=>valid(p[i]))
+    const span=Math.abs(p[11].x-p[12].x)*aspect
+    const shoulder=(w[12].z-w[11].z)/Math.max(.22,dist(w[11],w[12]))
+    const width=span/Math.sqrt(1-Math.min(.47,shoulder*shoulder))
+    if(p[0].y<.025||y>.795||span/aspect>.89)return this.reject('얼굴과 양팔이 보이게')
+    if(span<.095||y-p[0].y<.043)return this.reject('조금 더 가까이')
+    const torso=visibleHip?avg(p[23].y,p[24].y)-y:0
+    const cropped=this.base?.cropped??this.stable[0]?.cropped??(torso<.14)
+    const ruler=this.base??this.stable[0]
+    const scaled=width*(ruler?ruler.size/ruler.width:1.23)
+    const size=cropped||torso<.14?scaled:torso
     this.last=t
     const arms=[0,1].map(i=>{
       const j=i+11,s=w[j],e=w[j+2],h=w[j+4],sign=i===0?1:-1
@@ -57,8 +66,7 @@ export class Tracker{
     const knees=[25,26].every(k=>valid(p[k]))?(p[26].y-p[25].y)/size:null
     // Depth comes from pose world coordinates, not the mirrored preview.
     const face=(p[0].x-x)*aspect/size
-    const shoulder=(w[12].z-w[11].z)/Math.max(.22,dist(w[11],w[12]))
-    const hips=[23,24].every(k=>Number.isFinite(w[k]?.z))
+    const hips=visibleHip&&[23,24].every(k=>Number.isFinite(w[k]?.z))
       ?(w[24].z-w[23].z)/Math.max(.16,dist(w[23],w[24])):0
     const head=p[0].y,axes=faceAxes(p,aspect)
     if(!this.base){
@@ -68,11 +76,11 @@ export class Tracker{
         return this.reject('앞손만 턱 높이로')
       if(this.lastLead&&arms.some(a=>a.bend>.9&&a.depth>.57))return this.reject('양손을 몸 가까이')
       const a=this.stable[0]
-      if(a&&(Math.abs(a.x-x)>.04||Math.abs(size-a.size)>.045||lead!==a.lead))this.stable=[]
-      this.stable.push({x,size,lead,t,knees,face,head,shoulder,hips,y,axes})
-      if(this.stable.length<7||t-this.stable[0].t<850)return {hint:'잠시 그대로'}
+      if(a&&(Math.abs(a.x-x)>.04||Math.abs(size-a.size)>.065||Math.abs(y-a.y)>.05||Math.abs(head-a.head)>.055||lead!==a.lead))this.stable=[]
+      this.stable.push({x,width,cropped,size,lead,t,knees,face,head,shoulder,hips,y,axes})
+      if(this.stable.length<7||t-this.stable[0].t<620)return {hint:'잠시 그대로'}
       const mean=k=>this.stable.reduce((v,s)=>v+s[k],0)/this.stable.length
-      this.base={axes:baseline(this.stable),x:mean('x'),size:mean('size'),lead,face:mean('face'),head:mean('head'),
+      this.base={cropped,width:mean('width'),axes:baseline(this.stable),x:mean('x'),size:mean('size'),lead,face:mean('face'),head:mean('head'),
         shoulder:mean('shoulder'),hips:mean('hips'),y:mean('y'),knees:this.stable.every(a=>a.knees!=null)?mean('knees'):null};this.lastLead=lead
     }
     const b=this.base,input=idle()
@@ -105,10 +113,13 @@ export class Tracker{
     input.duck=clamp((drop/b.size-.096)*5.3)
     if(input.duck>.26&&input.forward<0)input.forward*=1-input.duck
     // An ordinary punching shoulder turn must not spin the camera.
-    const steer=Math.abs(twist)>.24&&twist*hipYaw>.044&&Math.abs(hipYaw)>.115
+    const upperOnly=b.cropped||!visibleHip
+    const steer=upperOnly?Math.abs(twist)>.28&&arms.every(a=>a&&a.bend<.84&&a.depth<.68):
+      Math.abs(twist)>.24&&twist*hipYaw>.044&&Math.abs(hipYaw)>.115
+    if(upperOnly)input.turn=clamp(twist*1.48,-1,1)
     if(!steer||t<this.cool)this.turnSince=0
     else this.turnSince ||= t
-    input.orbit=this.turnSince&&t-this.turnSince>205?input.turn:0
+    input.orbit=this.turnSince&&t-this.turnSince>(upperOnly?275:205)?input.turn:0
     if(input.orbit){
       // Angle a step into a circle, keeping the boxer facing the opponent.
       input.side=clamp(input.side+.45*input.orbit,-1,1)
@@ -116,12 +127,29 @@ export class Tracker{
     input.guard=arms.every(a=>a&&a.up>-.005&&a.up<.74&&Math.abs(a.x)<clamp(.61*span/size,.44,.57)&&a.bend<.88&&a.depth<.66&&a.wide<.84&&a.elbowUp<-.04)
     input.label=input.duck>.4&&Math.abs(input.sway)>.38?'위빙':input.duck>.47?'더킹':input.pull>.46?'풀백':Math.abs(input.sway)>.53?'슬립':input.guard?'가드':Math.abs(input.side)+Math.abs(input.forward)>.18?'이동':'중립'
     if(arms.some(a=>!a)){
-      this.history=[];input.orbit=0;this.turnSince=0;input.label='미확정'
+      this.beats=[];this.runUntil=0;this.history=[];input.orbit=0;this.turnSince=0;input.label='미확정'
       if(!arms.some(Boolean)){
         return this.reject('양손이 보이게')
       }
       return {input}
     }
+    // Alternating compact arm pumps. Neither an extension nor a high guard
+    // qualifies. The player stays in place, even in a tight camera crop.
+    const pumping=!input.guard&&input.duck<.31&&!input.orbit&&arms.every(a=>
+      a.bend<.82&&a.up<.19&&a.elbowUp<-.08&&a.depth<.57&&a.confidence>.69)
+    if(pumping){
+      const d=arms[0].up-arms[1].up,sign=Math.sign(d)
+      const previous=this.beats.at(-1)
+      if(Math.abs(d)>.27&&sign!==previous?.sign){
+        if(!previous||t-previous.t>480)this.beats=[]
+        if(!this.beats.length||t-previous.t>=95)this.beats.push({sign,t})
+        if(this.beats.length>=3){this.runUntil=t+380;this.beats.shift()}
+      }
+      if(t<this.runUntil){
+        input.run=true;input.forward=1;input.label='달리기';this.history=[]
+        return {input}
+      }
+    }else{this.beats=[];this.runUntil=0}
     this.history=this.history.filter(f=>t-f.t<=310)
     for(const [i,a] of arms.entries()){
       if(this.locks[i]){

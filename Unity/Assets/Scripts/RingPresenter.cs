@@ -54,6 +54,19 @@ public sealed class RingPresenter : MonoBehaviour
             var instance=Instantiate(asset,transform,false);
             instance.name=Names[i];
         }
+        lens.farClipPlane=64;
+        if (!transform.Find("Grandstand")) {
+            var bay=Resources.Load<GameObject>("Art/Bay");
+            if(!bay)throw new InvalidOperationException("Bay import failed");
+            var group=new GameObject("Grandstand");
+            group.transform.SetParent(transform,false);
+            var crowd=new Material(Resources.Load<Shader>("Art/Seats"));
+            for (int k=0;k<16;k++) {
+                var section=Instantiate(bay,group.transform,false);
+                section.transform.localRotation=Quaternion.Euler(0,k*22.5f,0)*section.transform.localRotation;
+                foreach(var r in section.GetComponentsInChildren<Renderer>())r.sharedMaterial=crowd;
+            }
+        }
         if (!transform.Find("Overhead 1")) {
             for(int j=0;j<3;j++){
                 var lightObject=new GameObject("Overhead "+(j+1));
@@ -87,6 +100,8 @@ public sealed class RingPresenter : MonoBehaviour
             // The host is the sole simulation clock. Avoid Mecanim overwriting the IK.
             animator.enabled=false;
         }
+        var deck=new Material(Resources.Load<Shader>("Art/Seats"));
+        foreach(var r in transform.Find("Grandstand").GetComponentsInChildren<Renderer>())r.sharedMaterial=deck;
         lens.enabled=false;
     }
     static void Surface(Material mat) {

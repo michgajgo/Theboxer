@@ -14,7 +14,7 @@ class RingImporter : AssetPostprocessor {
         imp.importCameras=false;imp.importLights=false;imp.importAnimation=true;
         imp.useFileScale=true;imp.globalScale=1;imp.optimizeGameObjects=false;
         imp.materialImportMode=ModelImporterMaterialImportMode.ImportStandard;
-        if(assetPath.EndsWith("Cage.fbx"))return;
+        if(assetPath.EndsWith("Cage.fbx")||assetPath.EndsWith("Bay.fbx"))return;
         imp.animationType=ModelImporterAnimationType.Human;
         imp.avatarSetup=ModelImporterAvatarSetup.CreateFromThisModel;
         var d=imp.humanDescription;

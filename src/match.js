@@ -149,7 +149,7 @@ export class Match{
   resolve(i,hit){
     const f=this.f[i],def=this.f[1-i],s=f.swing
     if(this.paused||this.phase!=='fight'||this.remaining<=0||!s||s.spent)return
-    s.spent=true
+    s.spent=true;s.outcome=hit
     const clean=hit==='head'||hit==='body'
     if(i===1)this.brain.remember(s.choice,Number(clean))
     else if(def.defense&&f.pos.distanceTo(def.pos)<1.42)this.brain.remember(def.defense,Number(!clean))
@@ -163,7 +163,7 @@ export class Match{
     const r=this.stats[i];r.clean+=quality
     if(f.forward>.05)r.pressure++
     if(f.pos.length()<def.pos.length()||def.swing)r.control++
-    def.hurt=1;def.stress+=quality;def.wear+=quality
+    def.hurt=1;def.impact=s.hand;def.fold=hit==='body'?1:0;def.stress+=quality;def.wear+=quality
     this.emit('hit',quality)
     if(def.stress>=6.4){
       r.kd++
@@ -187,9 +187,11 @@ export class Match{
     const forward=clamp(x.forward||0,-1,1),side=x.side||0
     f.forward=forward*Math.cos(view)-side*Math.sin(view)
     const pivot=f.swing?.kind==='check'?-f.swing.hand*.76*Math.sin(Math.PI*f.swing.age/f.swing.duration):0
+    const running=x.run&&forward>.55&&!x.guard&&!x.attack&&!f.swing&&f.hurt<.2&&f.pos.distanceTo(other.pos)>1.49
+    f.run+=(Number(!!running)-f.run)*(1-Math.exp(-dt*15))
     const motion=v(side+pivot,0,forward).clampLength(0,1)
     f.walk=motion.length()
-    motion.applyQuaternion(rot(0,f.yaw+view)).multiplyScalar(.99-.52*f.hurt)
+    motion.applyQuaternion(rot(0,f.yaw+view)).multiplyScalar(.99+1.26*f.run-.52*f.hurt)
     if(manual&&!f.walk)f.velocity.set(0,0,0)
     else f.velocity.lerp(motion,1-Math.exp(-dt*22))
     f.pos.addScaledVector(f.velocity,dt)
@@ -199,7 +201,7 @@ export class Match{
       const duration=length+(f.index?.045:0)
       f.swing={...x.attack,duration,age:0,spent:false,start:this.time}
       if(!f.index)this.pending=null
-      this.emit('swing')
+      this.emit('swing',x.attack.hand*(f.index?1:-1))
       f.cool=duration+.048
     }
     if(f.swing)f.swing.age+=dt
@@ -208,7 +210,9 @@ export class Match{
     const [a,b]=this.f
     const escape=-b.pos.dot(v(1,0,0).applyQuaternion(rot(0,b.yaw)))
     const defense=a.duck>.56?'weave':a.pull>.52?'pull':Math.abs(a.sway)>.6?'slip':undefined
-    const ai=this.brain.decide(dt,{distance:a.pos.distanceTo(b.pos),attacking:!!a.swing,guard:a.guard>.6,
+    // Only motion already simulated and visible on the previous step.
+    const lateral=a.velocity.dot(v(1,0,0).applyQuaternion(rot(0,b.yaw)))
+    const ai=this.brain.decide(dt,{lateral,foeEdge:a.pos.length(),foeHurt:a.hurt>.32,outcome:a.swing?.outcome,distance:a.pos.distanceTo(b.pos),attacking:!!a.swing,guard:a.guard>.6,
       kind:a.swing?.kind,level:a.swing?.level,hand:a.swing?.hand,sequence:a.swing?.start,defense,
       hurt:b.hurt>.4,edge:b.pos.length(),escape,recovering:!!b.cool})
     if(!this.look.manual&&!a.swing&&this.input.orbit)this.orbit(dt*this.input.orbit*1.65,0)
@@ -260,7 +264,7 @@ export class Match{
       }
     }else for(const f of [a,b]){
       const walking=this.phase==='count'&&this.downs?.length===1&&f.index!==this.down
-      f.arms=[];f.guard*=1-dt*7;f.hurt*=1-dt*6
+      f.run*=Math.exp(-dt*14);f.arms=[];f.guard*=1-dt*7;f.hurt*=1-dt*6
       if(!walking){f.walk=0;f.velocity.set(0,0,0);f.retreat*=1-dt*8;f.gaze*=1-dt*7}
       for(const k of ['sway','turn','duck','feint','pull','tilt','nod'])f[k]*=1-dt*7
     }
@@ -341,7 +345,10 @@ export class Match{
       }
       const count=this.elapsed
       if(count===t&&Math.floor(t)>Math.floor(t-dt))this.emit('number',Math.floor(t))
-      for(const {index,rise} of downs)this.f[index].fall=clamp(count*2.4)*clamp(rise-count)
+      for(const {index,rise} of downs){
+        const fall=clamp(count*1.96),up=clamp(rise-count)
+        this.f[index].fall=fall*fall*(3-2*fall)*up*up*(3-2*up)
+      }
       if(count>=10){
         const stillDown=downs.filter(d=>d.rise>=10)
         if(stillDown.length===2)this.finish(-1,'technicalDraw')

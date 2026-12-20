@@ -18,6 +18,8 @@ with sync_playwright() as pw:
   assert p.is_visible('#manual')
   p.tap('#close')
   p.tap('#action')
+  assert p.locator('#action').bounding_box()['height']>=58
+  assert 'system-ui' in p.locator('#action').evaluate('el=>getComputedStyle(el).fontFamily')
   p.tap('#touchStart')
   p.locator('#pad').wait_for()
   assert p.evaluate('attempts===0')
@@ -41,12 +43,13 @@ with sync_playwright() as pw:
    assert p.inner_text('#magnification')=='1.4×'
    print('Live WebKit, help and zoom slider OK')
   p.tap('#switch')
-  p.locator('#stick').wait_for()
+  p.locator('#touchStart').wait_for()
+  assert not p.is_visible('#pad')
   assert p.evaluate('attempts===1')
   assert p.locator('#action').inner_text()=='다시 연결'
-  p.tap('#stick')
+  p.tap('#touchStart')
   p.wait_for_function("document.querySelector('main').hidden")
   assert not errors,errors
-  print('WebKit live',p.url,'direct touch, no model download, camera denial and joystick fallback OK',flush=True)
+  print('WebKit live',p.url,'direct touch, no model download, camera denial and explicit joystick selection OK',flush=True)
   p.close()
  b.close()

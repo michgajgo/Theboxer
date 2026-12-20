@@ -2,7 +2,8 @@
 import bpy,math
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-assert len(bpy.data.actions)==52
+assert len(bpy.data.actions)==54
+assert sum(o.name.startswith('Bay') for o in bpy.context.scene.objects)==16
 assert len([i for i in bpy.data.images if i.packed_file])==7
 for actor in ['South','North','Official']:
  rig=bpy.data.objects[actor+'Rig']

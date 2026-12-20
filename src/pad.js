@@ -20,6 +20,7 @@ export function controller(root,send){
     stick.classList.toggle('active',pointer!==null||!!(x||y))
     for(const [k,b] of buttons)b.classList.toggle('active',down(k))
     const input={...idle(),touch:true,...stickAxes(x,y),guard:down('A'),lead:1,steer:Number(down('E'))-Number(down('Q'))}
+    input.run=!input.guard&&input.forward>.78&&Math.hypot(x,y)>.96
     if(input.guard){
       // Holding A makes the stick control head movement. Diagonals weave
       // under an attack; a back pull leaves more room for a counter.

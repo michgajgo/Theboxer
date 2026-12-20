@@ -29,7 +29,7 @@ def material(name,col,rough=.56,metal=0):
  return m
 def ins(name,col,rough=.56,metal=0):
  if name not in bpy.data.materials:material(name,col,rough,metal)
-for p in [('Sole','1d1e20'),('Socks','ddd8ca'),('Boot','18181b',.39),('Ink','141217'),('Piping','e4dac0',.36),('Eye','a99f91'),('Hair','191410',.68),('Brow','211710',.68),('Iris','412921'),('Pupil','0b0807'),('Pin','d3d5ce',.23),('Stitch','685344'),('Canvas','899197',.88),('Fence','474b4d',.44,.43),('Post','191c20',.44),('Tube','22262b',.41,.31),('Seam','4d4e4e'),('Band','eee5d4'),('Trim','b59a65',.36,.26),('Lace','b8b7ae')]:ins(*p)
+for p in [('Sole','1d1e20'),('Socks','ddd8ca'),('Boot','18181b',.39),('Ink','141217'),('Piping','e4dac0',.36),('Eye','a99f91'),('Hair','191410',.68),('Brow','211710',.68),('Iris','412921'),('Pupil','0b0807'),('Pin','d3d5ce',.23),('Stitch','685344'),('Canvas','899197',.88),('Fence','474b4d',.44,.43),('Post','191c20',.44),('RedPad','792122',.34),('BluePad','16396e',.34),('Tube','22262b',.41,.31),('Seam','4d4e4e'),('Band','eee5d4'),('Trim','b59a65',.36,.26),('Lace','b8b7ae')]:ins(*p)
 class Mesh:
  def __init__(self):self.v=[];self.f=[];self.w=[];self.m=[];self.uv=[]
  def point(self,p,bone):
@@ -141,7 +141,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
  def joint(k):return Vector(v[list(groups['joint-'+k])].mean(axis=0))
  mesh=Mesh();arma=skeleton(name+'Rig')
  skin=name+'Skin';top=name+'Top';pants=name+'Trunks';leather=name+'Glove';belt=name+'Belt';lip=name+'Lip'
- ins(skin,col,.49);ins(top,kit,.67);ins(pants,'11141c' if ref else kit,.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
+ ins(skin,col,.49);ins(top,kit,.67);ins(pants,'11141c' if ref else ('181b24' if name=='North' else '101d2e'),.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
  trans={}
  for prefix,k,s in [('l-','Left',1),('r-','Right',-1)]:
   for part,start,end,root,axis in [('UpperArm','shoulder','elbow',(s*.20,1.475,.015),(s,0,0)),('LowerArm','elbow','hand',(s*.52,1.475,.015),(s,0,0)),('UpperLeg','upper-leg','knee',(s*.116,.984,0),(0,-1,0)),('LowerLeg','knee','ankle',(s*.116,.549,0),(0,-1,0))]:
@@ -197,7 +197,11 @@ def body(name,blend,col,kit,glove,band,ref=False):
    p.x*=1+(.088 if name=='North' else .055)*lower
    if p.z>.08:
     cheek=math.exp(-((abs(p.x)-.053)/.026)**2-((p.y-1.702)/.021)**2)
-    p.z+=.0037*cheek+.0024*lower
+    # Orbital rim, nasolabial plane and the angle of the mandible.
+    ridge=math.exp(-((abs(p.x)-.038)/.031)**2-((p.y-1.757)/.014)**2)
+    cheekcut=math.exp(-((abs(p.x)-.057)/.021)**2-((p.y-1.678)/.019)**2)
+    p.z+=.0043*cheek+.003*lower+.002*ridge-.0032*cheekcut
+    p.x*=1+.032*cheek-.015*cheekcut
    if p.y>1.78:
     crown=min(1,(p.y-1.78)/.07)**2
     p.y+=crown*(.011+.0017*cos(201*p.x+87*p.z) if name=='South' else .006)
@@ -221,21 +225,24 @@ def body(name,blend,col,kit,glove,band,ref=False):
   mesh.face([ids[i] for i in f],mat,uvs)
  for s,side in [(1,'Left'),(-1,'Right')]:
   x=s*eyes.x;h=eyes.y;z=eyes.z
-  mesh.ell((x,h,z+.003),(.014,.010,.017),'Eye','Head')
-  mesh.ell((x,h,z+.022),(.0069,.0066,.003),'Iris','Head')
+  mesh.ell((x,h,z+.003),(.014,.008,.017),'Eye','Head')
+  mesh.ell((x,h,z+.022),(.0067,.0057,.003),'Iris','Head')
   mesh.ell((x,h,z+.024),(.0043,.004,.0013),'Pupil','Head',12,8)
   mesh.ell((x-.001,h+.002,z+.025),(.001,.0012,.0006),'Pin','Head',8,6)
-  mesh.ell((x,h+(.017 if ref else .014),z+.024),(.023,.0042,.007),'Brow','Head',16,8,.83,(.09 if ref else .205)*s)
+  mesh.ell((x,h+(.017 if ref else .014),z+.024),(.023,.0036,.006),'Brow','Head',16,8,.83,(.09 if ref else .153)*s)
   foot=side+'Foot';hand=side+'Hand';leg=side+'UpperLeg'
-  mesh.ell((s*.116,.069,.061),(.056,.055,.135),'Boot',foot,24,12,.76)
-  mesh.ell((s*.116,.023,.059),(.059,.021,.139),'Sole',foot,24,12,.61)
-  mesh.ell((s*.116,.126,-.002),(.056,.086,.065),'Boot',foot,20,12,.67)
+  mesh.ell((s*.116,.069,.061),(.055,.047,.129),'Boot',foot,24,12,.76)
+  mesh.ell((s*.116,.023,.059),(.058,.018,.134),'Sole',foot,24,12,.61)
+  mesh.ell((s*.116,.126,-.002),(.055,.079,.061),'Boot',foot,20,12,.67)
   if not ref:
    mesh.ell((s*.116,.192,-.005),(.057,.015,.066),'Ink',foot,18,6,.68)
    mesh.ell((s*.116,.042,.057),(.059,.005,.138),belt,foot,22,6,.59)
    mesh.ell((s*.116,.141,.051),(.037,.066,.026),'Ink',foot,14,7,.71)
    for h in range(5):
     mesh.tube((s*.088,.185-h*.017,.065+h*.009),(s*.144,.175-h*.017,.063+h*.009),.003,'Lace',foot,6)
+   # Contrasting double stitched panels on the outside of each boot.
+   for j in range(2):
+    mesh.tube((s*.163,.118+j*.012,.012),(s*.162,.062+j*.013,.093),.003,belt,foot,6)
    # Loose satin trunks are layered above the compression suit.
    def shorts(u,t):
     a=u*pi*2;r=(.111-.032*t*t-.007*t**8)+.0055*sin(13*a+1.3*t)+.003*sin(8*a-6*t)+.002*sin(a*20+t*3)
@@ -329,7 +336,7 @@ def cage():
   lo=m.point((X,0,Z),None);hi=m.point((X,1.83,Z),None)
   m.face([low,lo,hi,high],'Fence',[(0,0),(5.7,0),(5.7,2.74),(0,2.74)])
   m.face([m.point((0,0,0),None),low,lo],'Canvas',[(.5,.5),(.5+x/10,.5-z/10),(.5+X/10,.5-Z/10)])
-  m.ell((x,.934,z),(.148,.955,.148),'Post',None,24,24,.46)
+  m.ell((x,.934,z),(.148,.955,.148),'BluePad' if i in (0,7) else 'RedPad' if i in (3,4) else 'Post',None,24,24,.46)
   for r,y in [(.06,.065),(.047,1.82)]:
    m.tube((x,y,z),(X,y,Z),r,'Tube',n=14)
   for k in [-1,1]:
@@ -358,6 +365,10 @@ def animate(arm,ref=False):
      bone.keyframe_insert('location',frame=fr+1)
  data.action=actions['Signal' if ref else 'Guard']
 cage()
+import sys
+sys.path.insert(0,str(A))
+import venue
+venue.assemble(export,V,material,scene)
 p=body('South',[.15,.63,.22,1.09],'a96948','192534','103861','8a969f')
 o=body('North',[.72,.08,.2,1.08],'9b5d3e','44161c','a71915','a68452')
 r=body('Official',[.19,.14,.67,.38],'c38d6c','91a6b0','16191d','16191d',True)

@@ -11,3 +11,4 @@ Unity/Build/
 .DS_Store
 gray/
 unity-dist/
+__pycache__/

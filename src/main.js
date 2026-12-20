@@ -17,7 +17,7 @@ function screen(message='',text='',layout=''){
   hint.textContent=message;button.hidden=!text;button.textContent=text
   main.hidden=!message&&!text;main.className=mode==='choose'?'home choose':layout
   if(mode!=='choose'&&mode!=='title')lobby.stop()
-  touchStart.hidden=mode!=='choose'
+  touchStart.hidden=mode!=='choose'&&mode!=='retry'
   video.style.opacity=layout==='guide'?'1':'0'
 }
 function unlock(){
@@ -39,9 +39,14 @@ function resume(){
 function sample(data,t){
   if(mode!=='camera'||manual.open||document.hidden||view?.done)return
   if(!ready){screen(data.hint||'경기 준비 중','','guide');return}
+  if(data.pending){freeze();screen(data.hint,'다시 연결','guide');return}
   if(!data.input){if(live&&data.stalled)view.reduce?.();freeze();screen(data.hint,'','guide');return}
   if(!live){screen();resume()}
   input=data.input;frameTime=t;view.input(input);debug?.attack(input.attack)
+  // A synchronous detector may finish just after requestAnimationFrame.
+  // Submit that pose now instead of waiting for an extra refresh.
+  const now=performance.now()
+  if(!cam.worker&&now-last>=8)render(now)
 }
 const pad=controller($('#pad'),next=>{
   if(mode!=='touch'||manual.open||document.hidden||view?.done||!ready)return
@@ -60,7 +65,9 @@ const resetPointers=orbitControl(canvas,(x,y,reset)=>{
   if(live&&!manual.open&&!view.done)settings.magnify(factor)
 })
 const cam=new Camera(video,sample,msg=>{
-  if(mode==='camera')useTouch(msg)
+  if(mode!=='camera')return
+  freeze();mode='retry';pad.show(false)
+  screen(msg,'다시 연결','retry')
 })
 function ensureGame(){
   if(!starting)starting=start().catch(e=>{
@@ -71,6 +78,9 @@ function ensureGame(){
 }
 async function start(){
   view=GRAY?gray(canvas):await play(canvas,audio)
+  view.pause?.()
+  // Compile/settle the first draw behind the camera guide, without advancing time.
+  if(mode==='camera')view.draw(idle(),0)
   ready=true
   if(mode==='touch')showTouch()
   requestAnimationFrame(loop)
@@ -82,11 +92,9 @@ function useCamera(){
   cam.connect()
   ensureGame()
 }
-function useTouch(reason=''){
-  freeze();mode='touch';cam.close()
-  waiting=!!reason
-  if(reason)screen(reason+' · 스틱을 움직이면 '+(view?.phase==='fight'?'계속합니다':'시작합니다'),'다시 연결','notice')
-  else screen('경기 준비 중')
+function useTouch(){
+  freeze();mode='touch';cam.close();waiting=false
+  screen('경기 준비 중')
   if(ready)showTouch()
   else ensureGame()
 }
@@ -129,7 +137,6 @@ window.addEventListener('resize',()=>{
 button.onclick=()=>{
   if(mode==='title'){
     unlock()
-    if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){unlock();useTouch();return}
     mode='choose';screen('','카메라 연결');return
   }
   if(mode==='end'||mode==='error'){location.reload();return}
@@ -154,7 +161,7 @@ swap.onclick=()=>{
   if(mode==='touch')useCamera()
   else{unlock();useTouch()}
 }
-function loop(now){
+function render(now){
   if(live&&!document.hidden&&!manual.open){
     if(mode==='camera'&&!view.done&&performance.now()-cam.lastSample>340)cam.pause()
     else{
@@ -168,7 +175,11 @@ function loop(now){
       }
     }
   }
-  last=now;if(!view?.finished)requestAnimationFrame(loop)
+  last=now
+}
+function loop(now){
+  if(mode!=='camera'||now-last>=6)render(now)
+  if(!view?.finished)requestAnimationFrame(loop)
 }
 if(DEV){
   window.rehearse=async()=>{lobby.stop();await start();return !!view}

@@ -1,3 +1,4 @@
+import {grandstand} from './bowl.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {v} from './rig.js'
@@ -9,19 +10,20 @@ export {viewpoint}
 
 export async function webRenderer(canvas){
   const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'high-performance',stencil:false})
-  const cam=new T.PerspectiveCamera(49,1,.026,31),scene=new T.Scene()
+  const cam=new T.PerspectiveCamera(49,1,.026,64),scene=new T.Scene()
   const loader=new GLTFLoader(),tex=new T.TextureLoader(),maps={}
   const [models]=await Promise.all([
-    Promise.all(['South','North','Official','Cage'].map(async k=>(await loader.loadAsync('./art/'+k+'.glb'+ART_VERSION)).scene)),
-    Promise.all(['Wire','Cloth','Grain'].map(async k=>{
+    Promise.all(['South','North','Official','Cage','Bay'].map(async k=>(await loader.loadAsync('./art/'+k+'.glb'+ART_VERSION)).scene)),
+    Promise.all(['Wire','Cloth','Grain','Terrace'].map(async k=>{
       const m=await tex.loadAsync('./art/'+k+(k==='Wire'?'.png':'.webp')+ART_VERSION)
       m.flipY=false;m.wrapS=m.wrapT=T.RepeatWrapping
-      if(k==='Wire')m.colorSpace=T.SRGBColorSpace
+      if(k==='Wire'||k==='Terrace')m.colorSpace=T.SRGBColorSpace
       m.anisotropy=k==='Grain'?1:Math.min(4,renderer.capabilities.getMaxAnisotropy())
       if(k==='Wire')m.repeat.set(1.22,1.22)
       maps[k]=m
     }))
   ])
+  const bowl=grandstand(scene,models[4],maps.Terrace)
   const venue=arena(scene,models[3],maps)
   const athletes=models.slice(0,3).map((model,i)=>fighter(model,maps.Grain,i===2))
   athletes.forEach(a=>scene.add(a.mesh))
@@ -62,6 +64,7 @@ export async function webRenderer(canvas){
       const pt=segment.multiplyScalar(t).add(eye)
       return pt.y<2.05&&Math.hypot(pt.x-o.x,pt.z-o.z)<.54
     })
+    bowl(m,cam,height,detail&&pixel>=.77)
     renderer.render(scene,cam)
     if(DEV)window.drawStats={ms:performance.now()-now,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,pixel}
   }

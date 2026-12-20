@@ -10,7 +10,7 @@ export class Rival {
     this.reset()
   }
   reset(){
-    this.next=.22;this.plan={};this.samples=[];this.cool=1.1
+    this.lane=0;this.lastMiss=null;this.next=.22;this.plan={};this.samples=[];this.cool=1.1
     this.response=.158+this.random()*.095
     this.combo=[];this.beat=0;this.exit=0;this.counter=0;this.angle=1
     this.maneuver=null;this.lastAttack=null;this.repetition=0
@@ -68,6 +68,16 @@ export class Rival {
     const s=this.samples[0],r=this.random
     if(s.age<this.response)return {}
     const {distance:d,attacking,guard,hurt,edge,escape,recovering}=s
+    // Estimate the intercept angle from observed steps. Cut off lateral
+    // escapes at the fence instead of following the last known position.
+    this.lane+=((s.lateral||0)-this.lane)*(1-Math.exp(-dt*6.2))
+    const trapped=s.foeEdge>3.16&&edge<3.35
+    if(s.outcome==='miss'&&s.sequence!==this.lastMiss){
+      this.lastMiss=s.sequence
+      if(d<1.42&&!hurt&&r()<.85){
+        this.counter=.54;this.exit=0;this.next=0
+      }
+    }
     this.high+=(Number(guard)-this.high)*dt*.52
     this.pressure+=(Number(attacking)-this.pressure)*dt*.71
     if(attacking&&s.sequence!==this.sequence){
@@ -84,7 +94,7 @@ export class Rival {
     if(hurt||d>1.52)this.combo=[]
     // Expect a repeated attack only after seeing it in the actual fight.
     const anticipate=this.repetition>=2&&d<1.28&&this.counter<=0&&r()<.075*this.repetition
-    if(!recovering&&d<1.45&&(hurt||anticipate||attacking&&this.counter<.28&&r()<.57+this.pressure*.35)){
+    if(!recovering&&d<1.45&&(hurt||anticipate||attacking&&!s.outcome&&this.counter<.28&&r()<.57+this.pressure*.35)){
       this.defend(s,corner,anticipate)
       return this.defenseFrame(dt)
     }
@@ -99,17 +109,19 @@ export class Rival {
     }
     if(this.combo.length)return this.plan
     if(d>1.39){
-      if(r()<.23)this.angle*=-1
-      return this.plan={forward:d>1.8?.94:.72,side:this.angle*.32,guard:r()<.42}
+      if(r()<.17)this.angle*=-1
+      const cut=Math.min(.83,Math.max(-.83,this.lane*(trapped?1.18:.86)))
+      const sprint=d>2.46&&!hurt&&Math.abs(cut)<.58
+      return this.plan={forward:d>1.8?.94:.72,run:sprint,side:cut+this.angle*.15,guard:!sprint&&(attacking||r()<.42)}
     }
     if(this.exit>0&&this.counter<=0){
       return this.plan={forward:corner?.15:d<1.05?-.57:-.08,side:this.angle*.81,guard:!recovering}
     }
-    const punish=this.counter>0&&!attacking
+    const punish=this.counter>0&&(!attacking||s.outcome==='miss')
     if((this.cool<=0||punish)&&!recovering&&r()<.86){
       if(!corner)this.angle=r()<.5?-1:1
       const moves=d<1.02?['L','U','H','C','B','O']:d>1.21?['J','C','O','T','B']:['J','C','B','H','U','K','O','L']
-      const bias={J:d>1.17?3.7:1.4,C:punish?2:1,K:this.pressure>.29?3:.62,U:d<1.06?1.8:.9,
+      const bias={J:d>1.17?3.7:1.4,C:punish||s.foeHurt?3:1,K:this.pressure>.29?3:.62,U:s.defense==='weave'?4.9:d<1.06?1.8:.9,
         B:1+this.high*2,L:.89+this.high,O:posture==='guard'?1.6:.72}
       const {move}=this.choose(context,moves,bias)
       const body=guard||r()<.13+.47*this.high
@@ -117,10 +129,15 @@ export class Rival {
       this.combo=[move]
       if(r()<(punish?.72:.81))this.combo.push(next[move])
       if(this.combo.length===2&&r()<.48)this.combo.push(next[this.combo[1]])
-      const fake=!punish&&r()<.32
+      // A double jab closes distance. Switch levels when a high guard persists.
+      if(move==='J'&&d>1.156&&r()<.44)this.combo=['J','J',body?'B':'C']
+      if(trapped&&guard&&d<1.08)this.combo=['L','U','H']
+      if(punish&&d>1.12&&!guard)this.combo=['C','H']
+      const fake=!punish&&!s.foeHurt&&r()<.32
       this.beat=fake?.24:.018;this.counter=0
       return this.plan={forward:d>1.14?.65:.03,feint:fake?1:0,side:this.angle*.12}
     }
+    if(trapped&&!corner&&!hurt&&d>1.12)return this.plan={forward:.29,guard:true,side:this.lane*.6}
     return this.plan={forward:corner?.52:d<1?-.52:d>1.16?.48:.01,side:this.angle*.48,guard:r()<.51,sway:this.angle*.23}
   }
 }

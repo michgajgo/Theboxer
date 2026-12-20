@@ -82,7 +82,7 @@ void main(){
 }`
 const fragmentShader=`
 uniform sampler2D grain;
-uniform float detail,sweat,fill,eyes;
+uniform float detail,sweat,fill,eyes,bearded,bruise;
 varying vec4 surface;
 varying vec3 N,V,rest;
 varying vec2 coord;
@@ -104,7 +104,7 @@ void main(){
   vec3 base=surface.rgb;
   float rough=.65,shine=.038,wrap=0.,fuzz=.038;
   vec3 glint=vec3(1.);
-  float fleck=0.,scalp=0.;
+  float fleck=0.,scalp=0.,whiskers=0.;
   if(id>.5&&id<1.5&&rest.y>1.59){
     // In rest space so that the fade follows the head through the entire animation.
     float x=abs(rest.x);
@@ -113,7 +113,19 @@ void main(){
     border+=.019*smoothstep(.042,.086,x)*(1.-side);
     float ear=smoothstep(.077,.093,x)*(1.-smoothstep(.01,.047,abs(rest.z-.034)));
     float soft=.012+.066*(1.-side);
+    float temple=smoothstep(.045,.077,x);
+    border+=.009*temple+.006*bearded+.0025*sin(69.*rest.x);
     scalp=smoothstep(border-.014,border+soft,rest.y)*(1.-ear);
+    // Stubble softens at the cheek line and stops at the lips.
+    float jaw=1.-smoothstep(1.635,1.658+.7*x,rest.y);
+    float lip=1.-smoothstep(.021,.031,length(vec2(x,(rest.y-1.658)*2.6)));
+    float moustache=(1.-smoothstep(.002,.009,abs(rest.y-1.67+.22*x)))*(1.-smoothstep(.015,.037,x));
+    whiskers=(1.-lip)*max(moustache,jaw)*smoothstep(.038,.106,rest.z)*smoothstep(1.57,1.616,rest.y);
+    float orbit=1.-smoothstep(.008,.029,length(vec2(x-.035,(rest.y-1.73)*1.45)));
+    float cheekbone=1.-smoothstep(.008,.032,length(vec2(x-.053,(rest.y-1.706)*1.3)));
+    base*=1.-.29*orbit-.13*cheekbone;
+    base=mix(base,base*vec3(.89,.43,.5),bruise*cheekbone);
+    base*=1.-.3*(1.-smoothstep(.0,.004,abs(rest.y-1.659)))*(1.-smoothstep(.011,.026,x))*step(.128,rest.z);
   }
   float grainHeight=0.;
   if(detail>.5){
@@ -142,7 +154,10 @@ void main(){
       base*=1.+creases.g*.53+noise.r*.36-.41*welts+.46*stitch+pleat;
       float wear=smoothstep(.96,1.013,abs(rest.x));
       base=mix(base,base*.85+vec3(.036,.026,.018),wear*smoothstep(.03,.22,noise.r));
-      grainHeight=.85*creases.g+.65*noise.r+.033*stitch;
+      float inset=abs(abs(rest.x)-.839+.011*rest.z);
+      float welt=1.-smoothstep(.0004,.002,inset);
+      base*=1.-.55*welt;
+      grainHeight=.85*creases.g+.65*noise.r+.033*stitch-.082*welt;
     }else if(id>2.5&&id<4.5){
       vec3 fold=texture2D(grain,coord*.94).rgb-.5;
       base*=1.+fold.g*.64+noise.b*.51;
@@ -170,11 +185,27 @@ void main(){
     wrap=.166;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
     fuzz=.085;glint=vec3(1.,.91,.82);
     base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
+    whiskers=sat(whiskers*(.46+.55*bearded+grainHeight*2.5));
+    base=mix(base,vec3(.012,.006,.004),whiskers);
+    shine*=1.-whiskers*.78;
     wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
   }else if(id>1.5&&id<2.5){
     rough=.22+grainHeight*.24;shine=.39+.67*grainHeight;fuzz=.075;
   }else if(id>2.5&&id<4.5){
     rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
+    if(id<3.5&&fill>.9){
+      float side=abs(rest.x);
+      float path=side-.112-(rest.y-1.36)*.52-.014*sin(12.*rest.y);
+      float raglan=1.-smoothstep(.001,.004,abs(path));
+      float panel=smoothstep(-.002,.002,path);
+      float knit=.5+.5*sin(715.*rest.y+61.*side)*sin(644.*rest.x);
+      base*=1.-.42*panel+.13*panel*knit;
+      base+=vec3(.019,.017,.015)*raglan;
+      float trim=1.-smoothstep(.005,.007,abs(side-.264));
+      trim*=smoothstep(1.34,1.41,rest.y);
+      float collar=1.-smoothstep(.005,.009,abs(rest.y-1.534));
+      base=mix(base,vec3(.25,.221,.16),.59*max(trim,collar));
+    }
     glint=mix(vec3(.75),sqrt(max(vec3(0.),base)),.62);
     float piping=1.-smoothstep(.001,.004,abs(abs(rest.x)-.268));
     float collar=1.-smoothstep(.002,.005,abs(rest.y-1.531));
@@ -209,17 +240,21 @@ void main(){
   strip*=strip;strip*=strip;strip*=strip;strip*=strip;
   strip*=1.-smoothstep(.012,.035+rough*.38,abs(dot(refl,mat3(viewMatrix)*vec3(0.,.14,.99))));
   float edge=sat(dot(n,vec3(.82,.32,-.49)));
+  vec3 lateral=mat3(viewMatrix)*vec3(.975,.2,0.);
+  vec3 ringside=mix(vec3(.22,.43,1.),vec3(1.,.23,.11),smoothstep(-.5,.5,dot(n,lateral)));
   vec3 light=diffuse+glint*spec*shine+f*fuzz*(.36+direct);
   light+=cool*(strip*shine*1.46+edge*edge*f*f*.35);
+  light+=ringside*f*f*sat(.18+n.y)*(.23+shine*.6);
   light+=warm*wrap*.086*f*(1.-kd);
   light+=vec3(.41,.50,.6)*sat(.17+n.y)*f*f*.17;
   gl_FragColor=vec4(finishLight(light),1.);
 }`
 export function fighter(model,grain,official){
   const chunks=[]
-  let skeleton
+  let skeleton,north=false
   model.traverse(o=>{
     if(!o.isSkinnedMesh)return
+    north||=o.material.name==='NorthSkin'
     skeleton??=o.skeleton
     chunks.push(surface(o,official))
   })
@@ -231,12 +266,13 @@ export function fighter(model,grain,official){
     origin:new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())
   }))
   const uniforms={grain:{value:grain},joints:{value:palette},handA:{value:new T.Vector3()},handB:{value:new T.Vector3()},
-    eyes:{value:0},detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
+    bruise:{value:0},bearded:{value:official?0:north?1:.15},eyes:{value:0},detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
   const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader})
   const mesh=new T.Mesh(geometry,material)
   mesh.frustumCulled=false
   const at=new T.Vector3(),offset=new T.Vector3()
   function apply(p,f,detail,eyes=false){
+    uniforms.bruise.value=Math.min(1,f.wear*.045)
     uniforms.eyes.value=+eyes
     uniforms.detail.value=detail
     uniforms.sweat.value=official?.18:Math.min(.85,.46+f.wear*.015)
