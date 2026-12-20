@@ -1,4 +1,4 @@
-import {viewpoint} from './render.js'
+import {viewpoint} from './view.js'
 const order=['Hips','Spine','Chest','Neck','Head',...['Left','Right'].flatMap(side=>
  ['Shoulder','UpperArm','LowerArm','Hand','UpperLeg','LowerLeg','Foot'].map(k=>side+k))]
 export function packet(match,aspect,sequence){

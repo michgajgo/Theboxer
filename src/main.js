@@ -1,17 +1,18 @@
 import {cover} from './cover.js'
-import {orbitControl} from './pad.js'
+import {display} from './display.js'
 import {Camera} from './camera.js'
 import {play} from './play.js'
 import {lab} from './dev.js'
 import {gray} from './gray.js'
 import {idle} from './pose.js'
-import {controller} from './pad.js'
+import {controller,orbitControl} from './pad.js'
 const $=q=>document.querySelector(q),video=$('video'),button=$('#action'),main=$('main'),hint=$('#hint'),canvas=$('canvas')
 const manual=$('#manual'),swap=$('#switch'),touchStart=$('#touchStart')
 const lobby=cover($('#cover'))
 const debug=DEV?lab():null
 let live=false,view,input=idle(),audio,starting,last=0,frameTime=0,ready=false
 let mode='title',waiting=false,ended=false
+const settings=display(()=>view)
 function screen(message='',text='',layout=''){
   hint.textContent=message;button.hidden=!text;button.textContent=text
   main.hidden=!message&&!text;main.className=mode==='choose'?'home choose':layout
@@ -26,12 +27,14 @@ function unlock(){
 }
 document.addEventListener('pointerdown',()=>{if(mode==='title')unlock()},{once:true})
 function freeze(){
+  resetPointers();settings.visible(false)
   if(live)view?.pause?.()
   if(mode==='touch')pad.clear()
   live=false;input=idle();frameTime=0
 }
 function resume(){
   live=true;last=performance.now();view.resume?.()
+  view.setControl?.(mode==='touch');settings.visible(true)
 }
 function sample(data,t){
   if(mode!=='camera'||manual.open||document.hidden||view?.done)return
@@ -49,8 +52,12 @@ const pad=controller($('#pad'),next=>{
   }
   if(live){input=next;view.input(next)}
 })
-orbitControl(canvas,(x,y,reset)=>{
-  if(mode==='touch'&&live&&!manual.open)view.orbit?.(x,y,reset)
+const resetPointers=orbitControl(canvas,(x,y,reset)=>{
+  if(!live||manual.open||view.done)return
+  if(mode==='touch'||reset)view.orbit?.(x,y,reset)
+  if(reset)settings.magnify(1)
+},factor=>{
+  if(live&&!manual.open&&!view.done)settings.magnify(factor)
 })
 const cam=new Camera(video,sample,msg=>{
   if(mode==='camera')useTouch(msg)
@@ -116,7 +123,7 @@ window.addEventListener('pageshow',e=>{
 })
 window.addEventListener('resize',()=>{
   if(mode!=='touch'||!ready||manual.open)return
-  pad.clear();input=idle();view.input(input)
+  resetPointers();pad.clear();input=idle();view.input(input)
   if(waiting)view.draw(input,0)
 })
 button.onclick=()=>{
@@ -156,7 +163,7 @@ function loop(now){
       if(before!=='fight'&&view.phase==='fight')cam.tracker.flush()
       debug?.submit(frameTime,view.phase);frameTime=0
       if(view.done&&!ended){
-        ended=true;mode='end';pad.show(false);cam.close();screen()
+        ended=true;mode='end';settings.visible(false);pad.show(false);cam.close();screen()
         setTimeout(()=>screen('','다시 플레이','verdict'),8500)
       }
     }

@@ -297,3 +297,148 @@ test('simultaneous two-arm raise remains a guard',()=>{
   const i=tr.read(guard,1200).input
   assert.ok(i.guard&&!i.attack)
 })
+import {Resolution} from '../src/view.js'
+import {evade} from '../src/tactics.js'
+import sparring from '../src/sparring.json' with {type:'json'}
+
+test('stationary manual player holds heading and position as rival circles and crowds them',()=>{
+  const m=game(1.06),a=m.f[0],b=m.f[1]
+  m.setControl(true)
+  const start=a.pos.clone(),yaw=a.yaw,eye=viewpoint(m,1.5).eye
+  m.brain.decide=()=>({side:.53,forward:.78})
+  m.tick(3)
+  close(a.pos.distanceTo(start),0);close(a.yaw,yaw)
+  assert.equal(m.phase,'fight')
+  assert.ok(Math.abs(b.pos.x)>.1)
+  const after=viewpoint(m,1.5).eye
+  close(after.x,eye.x);close(after.z,eye.z)
+})
+test('drag changes facing, not position. A turn-away attack misses and recenter is one-shot',()=>{
+  const m=game(1.04),a=m.f[0]
+  m.setControl(true)
+  const start=a.pos.clone()
+  m.orbit(Math.PI,0);m.tick(.41)
+  close(Math.cos(a.yaw),1);close(a.pos.distanceTo(start),0)
+  punch(m);m.tick(.4);assert.equal(m.stats[0].clean,0)
+  m.orbit(0,0,true);m.tick(.4)
+  close(Math.cos(a.yaw),-1)
+  punch(m);m.tick(.4);assert.ok(m.stats[0].clean>0)
+  m.f[1].pos.x=.48;m.tick(.4);close(Math.cos(a.yaw),-1)
+})
+test('manual strafe, reverse, forward and key turns do not chase the opponent',()=>{
+  for(const axes of [{side:-1},{side:1},{forward:1},{forward:-1}]){
+    const m=game(2.5),a=m.f[0],start=a.pos.clone()
+    m.accept({...idle(),touch:true,...axes});m.tick(.28)
+    const move=a.pos.clone().sub(start)
+    assert.ok(move.dot(v(-(axes.side||0),0,-(axes.forward||0)))>.2)
+    const stop=a.pos.clone()
+    m.accept({...idle(),touch:true,steer:1});m.tick(.22)
+    close(stop.distanceTo(a.pos),0);assert.ok(a.yaw<Math.PI-.5)
+  }
+})
+test('three views, bounded magnification, stable first person and neutral count camera',()=>{
+  const m=game();m.setControl(true)
+  const d=[]
+  for(const mode of ['eyes','shoulder','wide']){
+    m.setView(mode);m.zoom(.001);close(m.look.zoom,.73)
+    const start=viewpoint(m,1.43)
+    d.push(start.eye.distanceTo(m.poses[0].head))
+    m.zoom(100);close(m.look.zoom,1.8)
+    const end=viewpoint(m,1.43)
+    assert.equal(end.shot,mode);assert.ok(start.fov>end.fov&&end.fov>15)
+    m.orbit(0,0,true);close(m.look.zoom,1)
+  }
+  assert.ok(d[0]<.15&&d[1]>1.1&&d[2]>3)
+  m.startCount([{index:1,rise:6}]);assert.equal(viewpoint(m,1.4).shot,'ref')
+})
+test('retreat has a recovery beat, alternating planted feet and a gradual stop',()=>{
+  for(const index of [0,1]){
+    const m=game(),standing=m.f[1-index],start=standing.pos.clone()
+    m.startCount([{index,rise:6}])
+    m.tick(.1);close(standing.pos.distanceTo(start),0)
+    const swings=[]
+    let prev=-1,peak=0
+    for(let j=0;j<480;j++){
+      m.tick(1/120)
+      const boots=m.poses[1-index].boots
+      const raised=boots.findIndex(p=>p.y>.093)
+      if(raised!==prev&&raised>=0)swings.push(raised)
+      prev=raised
+      if(standing.walk>.1){
+        peak=Math.max(peak,standing.velocity.length())
+        assert.ok(boots.some(p=>p.y<.086))
+        assert.ok(m.poses[1-index].head.y>1.5)
+      }
+    }
+    assert.ok(swings.length>8&&swings.slice(1).every((s,j)=>s!==swings[j]))
+    assert.ok(peak>1&&peak<1.3);close(standing.walk,0)
+    close(standing.pos.distanceTo(m.neutral),0)
+  }
+})
+test('resolution can reach native tablet scale and responds to frame pressure',()=>{
+  const r=new Resolution()
+  for(let i=0;i<800;i++){r.size(1366,1024,2);r.frame(1/120)}
+  assert.ok(r.highRefresh)
+  const top=r.size(1366,1024,2);close(top,2)
+  for(let i=0;i<220;i++){r.size(1366,1024,2);r.frame(1/22)}
+  assert.ok(r.pixel<top&&r.pixel>=.55&&r.detail===0)
+})
+test('weave evades high hook but can meet an uppercut, pull beats a short straight',()=>{
+  for(const [defense,kind,land] of [['weave','hook',false],['weave','uppercut',true],['pull','jab',false]]){
+    const m=game(1.075);m.brain.decide=()=>evade(defense,1,.53)
+    m.tick(.2);punch(m,kind);m.tick(.41)
+    assert.equal(m.stats[0].clean>0,land)
+  }
+})
+test('overhand and check hook require range and contact',()=>{
+  for(const kind of ['overhand','check']){
+    for(const [d,hit] of [[1.01,true],[1.62,false]]){
+      const m=game(d);punch(m,kind);m.tick(.66)
+      assert.equal(m.events.filter(e=>e==='hit').length,Number(hit))
+      assert.equal(m.stats[0].clean>0,hit)
+    }
+  }
+})
+test('a loop from high to low with forward elbow drive is an overhand',()=>{
+  const tr=prep(),up=frame(),down=frame(1,1,'straight',1)
+  up[0].p[15].y=.208;up[0].p[13].y=.51
+  down[0].p[15].y=.36;down[0].p[13].y=.356
+  tr.flush()
+  tr.read(up,1100)
+  assert.equal(tr.read(down,1175).input.attack.kind,'overhand')
+})
+test('eye roll, head direction, upper body and hip direction are measured separately',()=>{
+  const tr=new Tracker()
+  const person=(n=0)=>{
+    const poses=frame(),{p,w}=poses[0]
+    p[2]={x:.526,y:.16+n*.011,z:0};p[5]={x:.474,y:.16-n*.011,z:0}
+    p[0].x+=n*.022;p[0].y+=n*.016
+    w[11].z=-n*.18
+    w[23]={x:.09,y:.4,z:0};w[24]={x:-.09,y:.4,z:-n*.12}
+    return poses
+  }
+  for(let t=0;t<=1000;t+=50)tr.read(person(),t)
+  const i=tr.read(person(1),1050).input
+  assert.ok(i.nod>.3&&i.tilt>.49&&i.gaze>.4&&i.sway>.4)
+  assert.equal(i.orbit,0);assert.ok(!i.attack)
+  const noEyes=tr.read(frame(),1120).input
+  assert.equal(noEyes.tilt,0);assert.equal(noEyes.nod,0)
+})
+test('clear short burst uses two or more confident poses, no duplicate on hold',()=>{
+  const tr=prep()
+  const i=tr.read(frame(1,1,'straight',1),1017).input
+  assert.equal(i.attack.kind,'jab')
+  assert.equal(i.attack.duration,17)
+  for(let t=1035;t<=1450;t+=17)assert.ok(!tr.read(frame(1,1,'straight',1),t).input.attack)
+})
+test('delayed feedback updates the matching tactic only, memory survives a round and resets in a new bout',()=>{
+  assert.equal(sparring.exchanges,3024)
+  assert.equal(Object.keys(sparring.weights).length,36)
+  const ai=new Rival(()=>.5),choice={context:'attack/pocket/guard',move:'B'}
+  ai.remember(choice,1);ai.learn(.05);assert.equal(ai.memory.size,0)
+  ai.learn(.35)
+  const old=ai.memory.get('attack/pocket/guard/B')
+  ai.remember(choice,0);ai.learn(.5)
+  assert.ok(ai.memory.get('attack/pocket/guard/B')<old)
+  ai.reset();assert.equal(ai.memory.size,1);assert.equal(new Rival().memory.size,0)
+})

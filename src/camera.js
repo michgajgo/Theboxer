@@ -17,7 +17,13 @@ export class Camera {
         })
         this.worker=worker
         worker.onmessage=e=>{
-          if(e.data.error&&this.stream)return this.fallback()
+          if(e.data.error&&this.stream){
+            if(this.useFrame){
+              this.useFrame=false;this.noFrame=true;this.pending=null;this.latest=null
+              return
+            }
+            return this.fallback()
+          }
           const {poses,t}=e.data
           if(t===this.pending)this.finish(poses,t)
         }
@@ -97,12 +103,24 @@ export class Camera {
     this.pending=t
     try{
       if(this.worker){
+        // Transfer the browser's video frame without a bitmap conversion on
+        // supported browsers. The worker closes it immediately after inference.
+        this.useFrame=false
+        if(!this.noFrame&&typeof VideoFrame==='function'){
+          let frame
+          try{
+            frame=new VideoFrame(this.video,{timestamp:Math.round(t*1000)})
+            this.worker.postMessage({image:frame,t},[frame])
+            this.useFrame=true
+            return
+          }catch{frame?.close();this.noFrame=true}
+        }
         const image=await createImageBitmap(this.video)
         if(t!==this.pending){image.close();return}
         this.worker.postMessage({image,t},[image])
       }else if(this.detect)this.finish(this.detect(this.video,t),t)
       else this.pending=null
-    }catch{if(this.worker)this.fallback();else this.error('영상 인식을 다시 시작하세요')}
+    }catch{if(t!==this.pending)return;if(this.worker)this.fallback();else this.error('영상 인식을 다시 시작하세요')}
   }
   finish(poses,t){
     const latest=this.latest

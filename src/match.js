@@ -1,3 +1,4 @@
+import {turnTo,bearing,retreat,separate} from './footwork.js'
 import {actor,rig,refMotion,v,rot,clamp} from './rig.js'
 import {stats,cards,decision} from './score.js'
 import {Rival} from './ai.js'
@@ -45,13 +46,18 @@ export class Match{
     this.config={...settings,...config};this.emit=emit;this.brain=new Rival(random)
     this.f=[actor(0),actor(1),actor(2)]
     this.f[2].pos.x=-.57
-    this.look={yaw:0,pitch:0};this.refSide=1;this.tied=0
+    this.look={yaw:0,pitch:0,zoom:1,mode:'shoulder',manual:false};this.refSide=1;this.tied=0
     this.time=0;this.round=1;this.input=idle();this.paused=false
     this.history=[];this.stats=stats();this.remaining=this.config.seconds;this.fouls=[0,0]
     this.change('intro')
     this.poses=this.f.map(f=>rig(f,0))
   }
   change(phase){
+    if(phase==='fight'&&this.phase!=='intro'&&this.look.manual){
+      // Hand control back in the direction the boxer finished the stoppage.
+      this.look.yaw=this.f[0].yaw-Math.PI
+    }
+    if(phase==='intro')this.look.yaw=0
     this.phase=phase;this.elapsed=0;this.tied=0;this.pending=null
     for(const f of this.f)f.swing=null
     this.brain.reset()
@@ -61,6 +67,7 @@ export class Match{
   resume(){this.paused=false}
   accept(input){
     if(this.paused||this.phase==='end')return
+    if(input.touch!==undefined)this.look.manual=input.touch
     this.input=input
     if(this.phase==='fight'&&this.remaining>0&&input.attack&&!this.pending&&this.f[0].cool<=.16){
       this.pending={...input.attack,expires:this.time+.17}
@@ -69,8 +76,23 @@ export class Match{
   orbit(dx,dy,reset=false){
     if(this.paused||this.phase==='end')return
     const view=this.look
-    view.yaw=reset?0:(view.yaw+dx)%(2*Math.PI)
-    view.pitch=reset?0:clamp(view.pitch+dy,-.22,.72)
+    if(reset)view.zoom=1
+    const face=bearing(this.f[0],this.f[1])
+    const home=view.manual?Math.atan2(Math.sin(face-Math.PI),Math.cos(face-Math.PI)):0
+    view.yaw=reset?(Math.abs(home)<1e-8?0:home):(view.yaw+dx)%(2*Math.PI)
+    view.pitch=reset?0:clamp(view.pitch+dy,-.38,.72)
+  }
+  setControl(manual){
+    if(this.look.manual===manual)return
+    this.look.manual=manual
+    this.look.yaw=manual?this.f[0].yaw-Math.PI:0
+  }
+  setView(mode){
+    if(['eyes','shoulder','wide'].includes(mode))this.look.mode=mode
+  }
+  zoom(factor){
+    if(Number.isFinite(factor)&&factor>0)this.look.zoom=clamp(this.look.zoom*factor,.73,1.8)
+    return this.look.zoom
   }
   finish(winner,method){
     if(this.phase==='end')return
@@ -108,7 +130,10 @@ export class Match{
     if(downs.length===1){
       // The octagon has no red/blue ropes. Pick a distant open neutral sector
       // without crossing the fallen athlete on the way there.
-      const fallen=this.f[this.down].pos,other=this.f[1-this.down].pos
+      const standing=this.f[1-this.down]
+      standing.velocity.set(0,0,0)
+      standing.nextFoot=standing.lead===1?1:0
+      const fallen=this.f[this.down].pos,other=standing.pos
       const away=other.clone().sub(fallen).normalize()
       let best=-Infinity
       for(let i=0;i<8;i++){
@@ -125,13 +150,16 @@ export class Match{
     const f=this.f[i],def=this.f[1-i],s=f.swing
     if(this.paused||this.phase!=='fight'||this.remaining<=0||!s||s.spent)return
     s.spent=true
+    const clean=hit==='head'||hit==='body'
+    if(i===1)this.brain.remember(s.choice,Number(clean))
+    else if(def.defense&&f.pos.distanceTo(def.pos)<1.42)this.brain.remember(def.defense,Number(!clean))
     if(hit!=='miss'){s.stopAt=s.extension;s.stopTime=s.age/s.duration}
     if(hit==='low')return this.foul(i)
     if(hit==='block'||hit==='miss'){
-      if(hit==='block'||Math.abs(def.sway)>.3)this.stats[1-i].defense++
+      if(hit==='block'||f.pos.distanceTo(def.pos)<1.45&&(Math.abs(def.sway)>.3||def.duck>.4||def.pull>.4))this.stats[1-i].defense++
       this.emit(hit);return
     }
-    const quality=(s.kind==='jab'?1:s.kind==='cross'?1.65:s.kind==='uppercut'?1.58:1.48)*(hit==='body'?.91:1)
+    const quality=(s.kind==='jab'?1:s.kind==='cross'?1.65:s.kind==='uppercut'?1.58:s.kind==='overhand'?1.72:s.kind==='check'?1.26:1.48)*(hit==='body'?.91:1)
     const r=this.stats[i];r.clean+=quality
     if(f.forward>.05)r.pressure++
     if(f.pos.length()<def.pos.length()||def.swing)r.control++
@@ -143,26 +171,33 @@ export class Match{
     }else if(def.wear>=36||def.stress>=5&&def.wear>=23)return {index:1-i,stopped:true}
   }
   control(f,other,x,dt){
-    const face=other.pos.clone().sub(f.pos)
-    const d=Math.atan2(face.x,face.z)-f.yaw
-    f.yaw+=clamp(Math.atan2(Math.sin(d),Math.cos(d)),-4.6*dt,4.6*dt)
+    f.defense=x.defense
+    const manual=f.index===0&&this.look.manual
+    if(manual&&x.steer)this.orbit(-x.steer*dt*2.85,0)
+    turnTo(f,manual?Math.PI+this.look.yaw:bearing(f,other),manual?11.3:4.6,dt)
+    f.retreat*=Math.exp(-dt*9)
     f.hurt=Math.max(0,f.hurt-dt*2.9)
     f.stress=Math.max(0,f.stress-dt*.55)
     f.cool=Math.max(0,f.cool-dt)
-    f.sway+=((x.sway??(x.side||0)*.55)-f.sway)*dt*10
-    for(const key of ['duck','turn','gaze','feint'])f[key]+=((x[key]||0)-f[key])*(1-Math.exp(-dt*15))
-    f.guard+=(Number(!!x.guard&&!f.swing)-f.guard)*dt*17
-    const view=x.touch?this.look.yaw:0
+    const response=x.arms?.length?47:20
+    f.sway+=((x.sway??(x.side||0)*.29)-f.sway)*(1-Math.exp(-dt*response))
+    for(const key of ['duck','turn','gaze','feint','pull','tilt','nod'])f[key]+=((x[key]||0)-f[key])*(1-Math.exp(-dt*response))
+    f.guard+=(Number(!!x.guard&&!f.swing)-f.guard)*(1-Math.exp(-dt*(x.arms?.length?42:25)))
+    const view=manual?Math.PI+this.look.yaw-f.yaw:0
     const forward=clamp(x.forward||0,-1,1),side=x.side||0
     f.forward=forward*Math.cos(view)-side*Math.sin(view)
-    const motion=v(side,0,forward).clampLength(0,1)
+    const pivot=f.swing?.kind==='check'?-f.swing.hand*.76*Math.sin(Math.PI*f.swing.age/f.swing.duration):0
+    const motion=v(side+pivot,0,forward).clampLength(0,1)
     f.walk=motion.length()
     motion.applyQuaternion(rot(0,f.yaw+view)).multiplyScalar(.99-.52*f.hurt)
-    f.velocity.lerp(motion,1-Math.exp(-dt*19))
+    if(manual&&!f.walk)f.velocity.set(0,0,0)
+    else f.velocity.lerp(motion,1-Math.exp(-dt*22))
     f.pos.addScaledVector(f.velocity,dt)
     if(!f.swing&&x.attack&&!f.cool&&f.hurt<.69){
-      const duration=({jab:.284,cross:.36,hook:.374,uppercut:.395})[x.attack.kind]+(f.index?.055:0)
-      f.swing={...x.attack,duration,age:0,spent:false}
+      const length=({jab:.274,cross:.35,hook:.374,uppercut:.395,overhand:.428,check:.375})[x.attack.kind]
+      if(!length)return
+      const duration=length+(f.index?.045:0)
+      f.swing={...x.attack,duration,age:0,spent:false,start:this.time}
       if(!f.index)this.pending=null
       this.emit('swing')
       f.cool=duration+.048
@@ -172,14 +207,16 @@ export class Match{
   fight(dt){
     const [a,b]=this.f
     const escape=-b.pos.dot(v(1,0,0).applyQuaternion(rot(0,b.yaw)))
+    const defense=a.duck>.56?'weave':a.pull>.52?'pull':Math.abs(a.sway)>.6?'slip':undefined
     const ai=this.brain.decide(dt,{distance:a.pos.distanceTo(b.pos),attacking:!!a.swing,guard:a.guard>.6,
+      kind:a.swing?.kind,level:a.swing?.level,hand:a.swing?.hand,sequence:a.swing?.start,defense,
       hurt:b.hurt>.4,edge:b.pos.length(),escape,recovering:!!b.cool})
-    if(!a.swing&&this.input.orbit)this.orbit(dt*this.input.orbit*1.65,0)
+    if(!this.look.manual&&!a.swing&&this.input.orbit)this.orbit(dt*this.input.orbit*1.65,0)
     if(this.pending&&this.pending.expires<this.time)this.pending=null
     this.control(a,b,{...this.input,attack:this.pending},dt)
     this.control(b,a,ai,dt)
-    const diff=b.pos.clone().sub(a.pos),gap=Math.max(0,.83-diff.length())*.5
-    diff.normalize();a.pos.addScaledVector(diff,-gap);b.pos.addScaledVector(diff,gap)
+    const diff=b.pos.clone().sub(a.pos),gap=Math.max(0,.83-diff.length())
+    separate(a,b,diff.normalize(),gap,this.look.manual)
     contain(a.pos);contain(b.pos)
     const before=this.poses
     this.animate(dt)
@@ -204,7 +241,7 @@ export class Match{
       else this.startCount(stops)
     }
     // Prolonged shoulder contact: break cleanly, no wrestling or points during separation.
-    this.tied=gap>0&&a.forward+b.forward>.18&&!a.swing&&!b.swing?this.tied+dt:0
+    this.tied=gap>0&&(!this.look.manual||a.forward>.1)&&a.forward+b.forward>.18&&!a.swing&&!b.swing?this.tied+dt:0
     if(this.phase==='fight'&&this.tied>.86)this.change('break')
     this.remaining=Math.max(0,this.remaining-dt)
     if(this.remaining<1e-8&&!['count','end'].includes(this.phase))this.endRound()
@@ -216,10 +253,17 @@ export class Match{
       for(const j of [0,1]){
         const target=this.input.arms[j],last=a.arms[j]
         if(!target||!last)a.arms[j]=target?{...target}:null
-        else for(const k of ['x','up','depth'])last[k]+=(target[k]-last[k])*(1-Math.exp(-44*dt))
+        else for(const k of ['x','up','depth']){
+          const delta=target[k]-last[k]
+          last[k]+=delta*(1-Math.exp(-(Math.abs(delta)>.067?108:49)*dt))
+        }
       }
-    }else for(const f of [a,b]){f.arms=[];f.guard*=1-dt*7;f.walk=0;f.velocity.set(0,0,0);f.hurt*=1-dt*6
-      for(const k of ['sway','turn','duck','gaze','feint'])f[k]*=1-dt*7}
+    }else for(const f of [a,b]){
+      const walking=this.phase==='count'&&this.downs?.length===1&&f.index!==this.down
+      f.arms=[];f.guard*=1-dt*7;f.hurt*=1-dt*6
+      if(!walking){f.walk=0;f.velocity.set(0,0,0);f.retreat*=1-dt*8;f.gaze*=1-dt*7}
+      for(const k of ['sway','turn','duck','feint','pull','tilt','nod'])f[k]*=1-dt*7
+    }
     const directive=refMotion(this.phase,this.elapsed,this.result)
     const axis=b.pos.clone().sub(a.pos).normalize()
     const across=v(axis.z,0,-axis.x)
@@ -262,7 +306,7 @@ export class Match{
     ref.yaw=Math.atan2(dir.x,dir.z)
     const prev=this.poses
     this.poses=this.f.map((f,i)=>rig(f,this.time,dt,i===2?directive:{victory:this.result?.winner===i?clamp(this.elapsed-1):0}))
-    if(this.phase==='fight'){
+    if(this.phase==='fight'||this.phase==='count'){
       for(let i=0;i<2;i++)for(let foot=0;foot<2;foot++){
         if(prev[i].boots[foot].y>.082&&this.poses[i].boots[foot].y<=.082)this.emit('step')
       }
@@ -291,13 +335,9 @@ export class Match{
       this.remaining=Math.max(0,this.remaining-dt)
       const downs=this.downs??[{index:this.down,rise:this.rise}]
       if(downs.length===1&&this.neutral){
-        const standing=this.f[1-this.down],path=this.neutral.clone().sub(standing.pos)
-        const dist=path.length()
+        const dist=retreat(this.f[1-this.down],this.f[this.down],this.neutral,dt,t)
         if(this.inCorner&&dist>.25)this.elapsed-=dt
         if(dist<.12)this.inCorner=true
-        standing.pos.add(path.clampLength(0,dt*1.42))
-        const face=this.f[this.down].pos.clone().sub(standing.pos)
-        standing.yaw=Math.atan2(face.x,face.z)
       }
       const count=this.elapsed
       if(count===t&&Math.floor(t)>Math.floor(t-dt))this.emit('number',Math.floor(t))
@@ -325,6 +365,7 @@ export class Match{
   }
   tick(seconds){
     if(this.paused)return
-    for(let left=seconds;left>1e-9;left-=1/90)this.step(Math.min(left,1/90))
+    // Continuous collision sweeps within each step. Rendering runs on the display clock.
+    for(let left=seconds;left>1e-9;left-=1/120)this.step(Math.min(left,1/120))
   }
 }

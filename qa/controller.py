@@ -53,8 +53,39 @@ with sync_playwright() as pw:
  for off in [0,.15]:
   for stage,dt in [('Start',0),('End',.063)]:
    c.send('Input.dispatchTouchEvent',{'type':'touch'+stage,'timestamp':now+off+dt,'touchPoints':[{'x':316,'y':94,'id':6}] if not dt else []})
- p.wait_for_function('!m.look.yaw && !m.look.pitch')
+ p.wait_for_function('Math.abs(m.look.yaw)<.00001 && !m.look.pitch')
  print('Full rotation and double tap reset passed')
+ assert p.evaluate('m.look.manual')
+ for mode in ['eyes','wide','shoulder']:
+  p.tap('#lens')
+  assert p.evaluate('m.look.mode')==mode
+ a,secondFinger={'x':247,'y':100,'id':5},{'x':363,'y':100,'id':6}
+ touch('Start',a)
+ touch('Start',a,secondFinger)
+ a['x']-=55;secondFinger['x']+=55
+ touch('Move',a,secondFinger)
+ touch('End')
+ p.wait_for_function('m.look.zoom>1.35 && Math.abs(m.look.yaw)<.005')
+ p.mouse.move(320,120);p.mouse.wheel(0,410)
+ p.wait_for_function('m.look.zoom<1.3')
+ p.tap('#fullscreen')
+ p.wait_for_function('!!document.fullscreenElement')
+ p.tap('#fullscreen')
+ p.wait_for_function('!document.fullscreenElement')
+ print('Perspective buttons, pinch without yaw, wheel and fullscreen passed')
+ p.keyboard.down('q')
+ p.wait_for_function('m.look.yaw>.1')
+ p.keyboard.up('q')
+ p.evaluate('m.orbit(0,0,true)')
+ for x,y,motion in [(.98,0,'sway'),(0,-1,'duck'),(0,1,'pull')]:
+  stick=point('#stick',1)
+  touch('Start',guard)
+  touch('Start',guard,stick)
+  stick['x']+=32*x;stick['y']+=32*y
+  touch('Move',guard,stick)
+  assert p.evaluate(f'Math.abs(m.input.{motion})>.5')
+  touch('Cancel')
+ print('Manual turn and guard-stick defense passed')
  for key in ['X','Y','Z','Z']:
   p.wait_for_function('!m.f[0].swing && !m.f[0].cool')
   touch('Start',point('#buttons [data-key='+key+']',3))
@@ -71,6 +102,10 @@ with sync_playwright() as pw:
  print('Single attack per press, alternating hooks and chorded strikes passed')
  p.tap('#help')
  assert p.evaluate('m.paused && document.querySelector("#manual").open')
+ p.tap('[data-view=eyes]')
+ assert p.evaluate('m.look.mode')=='eyes'
+ p.locator('#zoom').evaluate('el=>{el.value=150;el.dispatchEvent(new Event("input"))}')
+ assert abs(p.evaluate('m.look.zoom')-1.5)<.001
  t=p.evaluate('m.remaining')
  p.wait_for_timeout(350)
  assert t==p.evaluate('m.remaining')

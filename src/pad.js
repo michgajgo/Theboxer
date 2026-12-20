@@ -19,10 +19,21 @@ export function controller(root,send){
     knob.style.transform='translate('+x*scale/.51+'%,'+y*scale/.51+'%)'
     stick.classList.toggle('active',pointer!==null||!!(x||y))
     for(const [k,b] of buttons)b.classList.toggle('active',down(k))
-    const input={...idle(),touch:true,...stickAxes(x,y),guard:down('A'),lead:1}
+    const input={...idle(),touch:true,...stickAxes(x,y),guard:down('A'),lead:1,steer:Number(down('E'))-Number(down('Q'))}
+    if(input.guard){
+      // Holding A makes the stick control head movement. Diagonals weave
+      // under an attack; a back pull leaves more room for a counter.
+      const {side,forward}=input
+      input.sway=side;input.duck=Math.max(0,forward)
+      input.pull=Math.max(0,-forward)
+      input.side*=.43
+      input.forward*=.82
+    }
     if(key==='X'||key==='Y'||key==='Z'){
       input.attack={kind:{X:'jab',Y:'cross',Z:'hook'}[key],hand:key==='Z'?hook:key==='X'?1:-1,level:input.guard&&key!=='Z'?'body':'head'}
       if(input.guard&&key==='Z')input.attack.kind='uppercut'
+      if(key==='Y'&&!input.guard&&input.forward>.53)input.attack.kind='overhand'
+      if(key==='Z'&&!input.guard&&input.forward<-.48)input.attack.kind='check'
       if(key==='Z')hook=-hook
     }
     send(input)
@@ -69,7 +80,7 @@ export function controller(root,send){
   window.addEventListener('keydown',e=>{
     if(root.hidden||e.altKey||e.metaKey||e.ctrlKey)return
     const key=e.code.startsWith('Key')?e.code.slice(3):e.code
-    if(!buttons.has(key)&&!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(key))return
+    if(!buttons.has(key)&&!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Q','E'].includes(key))return
     e.preventDefault()
     if(e.repeat||held.has(e.code))return
     const repeat=down(key)
@@ -79,30 +90,50 @@ export function controller(root,send){
   return {clear,show(enabled){clear();root.hidden=!enabled}}
 }
 
-// A finger on the canvas is independent of the stick and all action pointers.
-export function orbitControl(canvas,rotate){
-  let drag,tap
+// Canvas pointers never include the movement stick or attack buttons.
+export function orbitControl(canvas,rotate,magnify){
+  const pointers=new Map()
+  let tap,span=0
+  function distance(){
+    const [a,b]=pointers.values()
+    return Math.hypot(a.x-b.x,a.y-b.y)
+  }
   canvas.addEventListener('pointerdown',e=>{
-    if(drag||e.button!==0)return
+    if(e.button!==0||pointers.size>=2)return
     canvas.setPointerCapture(e.pointerId)
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,length:0,t:e.timeStamp}
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,length:0,t:e.timeStamp})
+    if(pointers.size===2){
+      span=distance();tap=null
+      for(const p of pointers.values())p.pinch=true
+    }
   })
   canvas.addEventListener('pointermove',e=>{
-    if(e.pointerId!==drag?.id)return
+    const drag=pointers.get(e.pointerId)
+    if(!drag)return
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y
     drag.length+=Math.hypot(dx,dy);drag.x=e.clientX;drag.y=e.clientY
-    if(drag.length>3)rotate(-dx*5.6/canvas.clientWidth,dy*1.4/canvas.clientHeight,false)
+    if(pointers.size===2){
+      const next=distance()
+      if(next>9&&span>9)magnify(next/span)
+      span=next
+    }else if(!drag.pinch&&drag.length>3)rotate(-dx*5.6/canvas.clientWidth,dy*1.4/canvas.clientHeight,false)
   })
   canvas.addEventListener('pointerup',e=>{
-    if(e.pointerId!==drag?.id)return
-    if(drag.length<9&&e.timeStamp-drag.t<270){
+    const drag=pointers.get(e.pointerId)
+    if(!drag)return
+    if(!drag.pinch&&drag.length<9&&e.timeStamp-drag.t<270){
       if(tap&&drag.t-tap.t<350&&Math.hypot(drag.x-tap.x,drag.y-tap.y)<46){
         rotate(0,0,true);tap=null
       }else tap=drag
     }else tap=null
-    drag=null
+    pointers.delete(e.pointerId)
   })
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault()
+    magnify(Math.exp(-e.deltaY*(e.deltaMode===1?.033:.0017)))
+  },{passive:false})
   for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
-    if(e.pointerId===drag?.id)drag=null
+    if(pointers.delete(e.pointerId))tap=null
   })
+  return ()=>{pointers.clear();tap=null}
 }

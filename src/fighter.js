@@ -68,13 +68,21 @@ void main(){
   V=-view.xyz;
   rest=position;
   surface=finish;
-  if(finish.w==1.||finish.w==3.)surface.rgb*=1.-.43*max(shade(handA-world),shade(handB-world));
+  // Local occlusion and falloff from the overhead fixtures. Compute
+  // position-dependent terms once per vertex, not for every fragment.
+  surface.rgb*=1.-.245*smoothstep(3.5,23.,dot(world.xz,world.xz));
+  surface.rgb*=.62+.38*smoothstep(.018,.24,world.y);
+  if(finish.w==1.||finish.w==3.)surface.rgb*=1.-.54*max(shade(handA-world),shade(handB-world));
+  if(finish.w==3.){
+    float chin=smoothstep(1.385,1.53,position.y)*(1.-smoothstep(.04,.174,abs(position.x)));
+    surface.rgb*=1.-.37*chin;
+  }
   coord=uv;
   gl_Position=projectionMatrix*view;
 }`
 const fragmentShader=`
 uniform sampler2D grain;
-uniform float detail,sweat,fill;
+uniform float detail,sweat,fill,eyes;
 varying vec4 surface;
 varying vec3 N,V,rest;
 varying vec2 coord;
@@ -89,6 +97,8 @@ vec3 finishLight(vec3 x){
   return sqrt(clamp((x*(2.12*x+.17))/(x*(1.91*x+.84)+.152),0.,1.));
 }
 void main(){
+  // Camera inside the player's brow. Cull only the player's head and collar.
+  if(eyes>.5&&rest.y>1.47&&abs(rest.x)<.22)discard;
   vec3 n=normalize(N),v=normalize(V);
   float id=surface.a;
   vec3 base=surface.rgb;
@@ -116,13 +126,20 @@ void main(){
       base*=1.+.55*skinNoise+.38*noise.r;
       float beard=(1.-smoothstep(1.645,1.685,rest.y))*smoothstep(1.57,1.615,rest.y)*smoothstep(.04,.105,rest.z);
       base*=1.-beard*smoothstep(.025,.13,noise.r)*.46;
-      fleck=smoothstep(.112,.228,grainHeight)*sweat;
+      float cheek=smoothstep(1.625,1.702,rest.y)*smoothstep(.065,.115,rest.z);
+      float temple=1.-smoothstep(.014,.086,abs(rest.y-1.77));
+      base*=1.-temple*.13;
+      base+=vec3(.028,.003,.001)*cheek*(1.-scalp);
+      fleck=smoothstep(.098,.235,grainHeight)*sweat*(.75+cheek);
+      grainHeight+=temple*.064*noise.g;
     }else if(id>1.5&&id<2.5){
       vec3 creases=texture2D(grain,coord*vec2(2.4,1.25)).rgb-.5;
       float line=abs(fract(coord.x*2.+.5)-.5);
       float welts=1.-smoothstep(.004,.018,abs(line-.059));
       float stitch=welts*smoothstep(.36,.65,fract(coord.y*57.));
-      base*=1.+creases.g*.43+noise.r*.33-.36*welts+.42*stitch;
+      float grip=1.-smoothstep(.90,.97,abs(rest.x));
+      float pleat=grip*creases.r*.43;
+      base*=1.+creases.g*.53+noise.r*.36-.41*welts+.46*stitch+pleat;
       float wear=smoothstep(.96,1.013,abs(rest.x));
       base=mix(base,base*.85+vec3(.036,.026,.018),wear*smoothstep(.03,.22,noise.r));
       grainHeight=.85*creases.g+.65*noise.r+.033*stitch;
@@ -140,18 +157,29 @@ void main(){
     }else if(id>4.5&&id<5.5){
       base*=1.08+noise.r*1.38;grainHeight=noise.r*1.7;
     }
-    n=normalize(n+vec3(grainHeight,noise.g,noise.b)*.28);
+    // A small surface gradient gives the leather and fabric real relief.
+    vec3 x=dFdx(-V),y=dFdy(-V);
+    vec3 r1=cross(y,n),r2=cross(n,x);
+    float area=dot(x,r1);
+    float intensity=id<1.5?.00042:id<2.5?.00097:.00069;
+    vec3 slope=dFdx(grainHeight)*r1+dFdy(grainHeight)*r2;
+    n=normalize(n-intensity*sign(area)*slope/max(1.e-6,abs(area))+
+      vec3(grainHeight,noise.g,noise.b)*.173);
   }
   if(id>.5&&id<1.5){
-    wrap=.18;rough=.52-.2*sweat;shine=.085+.12*sweat+.5*fleck;
+    wrap=.166;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
     fuzz=.085;glint=vec3(1.,.91,.82);
     base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
     wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
   }else if(id>1.5&&id<2.5){
-    rough=.18+grainHeight*.17;shine=.43+.52*grainHeight;fuzz=.095;
+    rough=.22+grainHeight*.24;shine=.39+.67*grainHeight;fuzz=.075;
   }else if(id>2.5&&id<4.5){
     rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
-    glint=mix(vec3(.75),sqrt(base),.62);
+    glint=mix(vec3(.75),sqrt(max(vec3(0.),base)),.62);
+    float piping=1.-smoothstep(.001,.004,abs(abs(rest.x)-.268));
+    float collar=1.-smoothstep(.002,.005,abs(rest.y-1.531));
+    base*=1.-.31*max(piping,collar);
+    shine+=.019*collar;
   }else if(id>4.5&&id<5.5){
     rough=.77;shine=.019;fuzz=.026;
   }else if(id>5.5&&id<6.5){
@@ -160,13 +188,16 @@ void main(){
   }else if(id>6.5&&id<7.5){shine=.083;rough=.39;}
   else if(id>7.5){shine=.32;rough=.21;}
   // Warm overhead key, cool edge light, muted canvas bounce.
-  vec3 key=vec3(-.482,.73,.485),back=vec3(.533,.538,-.653);
+  vec3 key=mat3(viewMatrix)*vec3(-.482,.73,.485);
+  vec3 back=mat3(viewMatrix)*vec3(.533,.538,-.653);
+  vec3 top=mat3(viewMatrix)*vec3(.14,.98,-.14);
   vec3 warm=vec3(1.0,.848,.702),cool=vec3(.58,.774,1.);
   float kd=sat((dot(n,key)+wrap)/(1.+wrap));
   float bd=sat(dot(n,back));
   float f=1.-sat(dot(n,v));f*=f;
-  vec3 direct=warm*kd*1.24+cool*bd*1.36;
-  vec3 bounce=vec3(.147,.168,.2)*(.76+.24*n.y)*fill;
+  float sky=sat(dot(n,top));
+  vec3 direct=warm*kd*1.23+cool*bd*1.32+vec3(.22,.21,.19)*sky;
+  vec3 bounce=vec3(.157,.175,.202)*(.78+.22*dot(n,top))*fill;
   vec3 diffuse=base*(bounce+direct);
   diffuse+=vec3(.11,.018,.008)*wrap*sat(.75-abs(dot(n,key)));
   float gloss=1.-rough;
@@ -174,12 +205,14 @@ void main(){
     cool*gleam(n,normalize(v+back),gloss)*bd*1.56;
   // Reflection of the narrow overhead strip along the shoulders and the leather.
   vec3 refl=reflect(-v,n);
-  float strip=sat(dot(refl,vec3(.32,.931,.17)));
+  float strip=sat(dot(refl,top));
   strip*=strip;strip*=strip;strip*=strip;strip*=strip;
-  strip*=1.-smoothstep(.012,.035+rough*.38,abs(refl.z-.17));
+  strip*=1.-smoothstep(.012,.035+rough*.38,abs(dot(refl,mat3(viewMatrix)*vec3(0.,.14,.99))));
   float edge=sat(dot(n,vec3(.82,.32,-.49)));
   vec3 light=diffuse+glint*spec*shine+f*fuzz*(.36+direct);
-  light+=cool*(strip*shine*1.35+edge*edge*f*f*.32);
+  light+=cool*(strip*shine*1.46+edge*edge*f*f*.35);
+  light+=warm*wrap*.086*f*(1.-kd);
+  light+=vec3(.41,.50,.6)*sat(.17+n.y)*f*f*.17;
   gl_FragColor=vec4(finishLight(light),1.);
 }`
 export function fighter(model,grain,official){
@@ -198,12 +231,13 @@ export function fighter(model,grain,official){
     origin:new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())
   }))
   const uniforms={grain:{value:grain},joints:{value:palette},handA:{value:new T.Vector3()},handB:{value:new T.Vector3()},
-    detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
+    eyes:{value:0},detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
   const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader})
   const mesh=new T.Mesh(geometry,material)
   mesh.frustumCulled=false
   const at=new T.Vector3(),offset=new T.Vector3()
-  function apply(p,f,detail){
+  function apply(p,f,detail,eyes=false){
+    uniforms.eyes.value=+eyes
     uniforms.detail.value=detail
     uniforms.sweat.value=official?.18:Math.min(.85,.46+f.wear*.015)
     uniforms.handA.value.copy(p.gloves[0]);uniforms.handB.value.copy(p.gloves[1])

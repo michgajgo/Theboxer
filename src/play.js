@@ -9,6 +9,7 @@ export async function play(canvas,audio){
   get phase(){return m.phase},
   get finished(){return m.phase==='end'&&m.elapsed>9},
   get done(){return m.phase==='end'},
+  setControl:manual=>m.setControl(manual),setView:mode=>m.setView(mode),zoom:n=>m.zoom(n),
   orbit:(x,y,reset)=>m.orbit(x,y,reset),reduce:()=>paint.reduce?.(),pause:()=>m.pause(),resume:()=>m.resume(),input:i=>m.accept(i),
   draw(_,dt){m.delta=dt;m.tick(dt);paint(m)}
  }

@@ -15,15 +15,20 @@ uniform sampler2D cloth,grain;
 uniform float detail;
 void main(){
  vec3 baked=texture2D(cloth,tex).rgb;
- float rough=baked.g;
+ float rough=clamp(baked.g,.12,.92);
  float fabric=texture2D(grain,tex*17.).b-.5;
  vec3 ray=normalize(cameraPosition-world);
  float spread=.24+rough*.78;
- vec3 n=normalize(vec3(.11*fabric,1.,detail*.18*(baked.b-.5)));
+ // Resolve individual warp and weft only while the grid fits on screen.
+ vec2 thread=world.xz*830.;
+ float closeView=1.-smoothstep(1.5,5.6,max(fwidth(thread.x),fwidth(thread.y)));
+ vec2 weave=sin(thread)*closeView*detail;
+ float height=baked.b-.5;
+ vec3 n=normalize(vec3(.16*fabric+.052*weave.x,1.,detail*.22*height+.048*weave.y));
  vec3 h=normalize(ray+normalize(vec3(-.55,1.,-.48)));
  float sheen=pow(max(dot(n,h),.0),20./spread);
  float cone=1.-smoothstep(.04,.55,length(tex-.5));
- float value=baked.r*(.57+.36*cone)*(.94+.42*fabric*detail);
+ float value=baked.r*(.485+.43*cone)*(.94+.46*fabric*detail+.052*weave.x*weave.y);
  vec3 result=vec3(.80,.885,.99)*value+sheen*vec3(.092,.104,.124)*(1.15-rough)*cone;
  gl_FragColor=vec4(result,1.);
 }`

@@ -160,6 +160,12 @@ def body(name,blend,col,kit,glove,band,ref=False):
   if abs(p.x)>.18 and 1.17<p.y<1.64:
    # Add upper arm volume and retain a rounded flexor surface.
    scale=1+(.31 if ref else .375)*math.exp(-((abs(p.x)-.356)/.105)**2)+(.09 if ref else .134)*math.exp(-((abs(p.x)-.593)/.084)**2)
+   if not ref:
+    radial=math.atan2(p.y-1.475,p.z-.015)
+    # Round the shoulder cap and separate the triceps from the flexor.
+    cap=math.exp(-((abs(p.x)-.257)/.058)**2)
+    forearm=math.exp(-((abs(p.x)-.565)/.103)**2)
+    scale+=.09*cap+.11*forearm+.034*sin(3*radial+.8)*math.exp(-((abs(p.x)-.38)/.11)**2)
    p.y=1.475+(p.y-1.475)*scale;p.z=.015+(p.z-.015)*scale
    t=min(1,max(0,(abs(p.x)-.449)/.137))
    if .411<abs(p.x)<.642:
@@ -172,7 +178,9 @@ def body(name,blend,col,kit,glove,band,ref=False):
    # Broaden the lats, shape the pectoral and rear deltoid under a fitted vest.
    lat=math.exp(-((h-1.39)/.117)**2)
    chest=math.exp(-((abs(x)-.091)/.067)**2-((h-1.379)/.069)**2)
-   p.z=.012+(p.z-.012)*(1.075+8*w+.105*chest+.023*lat)
+   cut=math.exp(-((abs(x)-.087)/.062)**2-((h-1.454)/.09)**2)
+   p.z=.012+(p.z-.012)*(1.075+8*w+.105*chest+.023*lat+(.09*cut if p.z<0 else 0))
+   if p.z<0:p.z+=.008*math.exp(-(x/.027)**2)*lat
    p.x*=1+.049*lat+.052*math.exp(-((h-1.345)/.16)**2)+4*w
   if not ref and .7<p.y<1.10:
    tuck=min(1,(p.y-.7)*22,(1.10-p.y)*28)
@@ -183,6 +191,16 @@ def body(name,blend,col,kit,glove,band,ref=False):
    p.z*=1+.114*quad+.088*calf
    mid=math.copysign(.116,p.x)
    p.x=mid+(p.x-mid)*(1+.092*quad+.055*calf)
+  if not ref and p.y>1.604:
+   # Slightly different jaw, cheek plane and hair silhouette per athlete.
+   lower=math.exp(-((p.y-1.655)/.035)**2)
+   p.x*=1+(.088 if name=='North' else .055)*lower
+   if p.z>.08:
+    cheek=math.exp(-((abs(p.x)-.053)/.026)**2-((p.y-1.702)/.021)**2)
+    p.z+=.0037*cheek+.0024*lower
+   if p.y>1.78:
+    crown=min(1,(p.y-1.78)/.07)**2
+    p.y+=crown*(.011+.0017*cos(201*p.x+87*p.z) if name=='South' else .006)
   if p.y<.14:p.y=max(.025,p.y)
   if p.y<.38 and not ref:p.x*=1.02
   xyz[i]=p;ids[i]=mesh.point(p,ws)
@@ -233,13 +251,23 @@ def body(name,blend,col,kit,glove,band,ref=False):
     q=min(1,max(0,(mesh.v[idx2].z-.815)/.167))
     mesh.w[idx2]={leg:1-q,'Hips':q}
    # Palm and thumb pad. Rolled welts sit proud of the leather.
-   mesh.ell((s*.904,1.475,.015),(.107,.099,.102),leather,hand,24,15,.78)
+   def pad(u,t):
+    # Thumb-side palm narrows into the wrist. The knuckle panel has more
+    # volume than the grip; several shallow gathers run into the cuff.
+    a=s*u*pi*2;b=(t-.5)*pi
+    def sp(c):return math.copysign(abs(c)**.774,c)
+    x=sp(cos(a)*cos(b));y=sp(sin(b));z=-sp(sin(a)*cos(b))
+    dart=max(0,-x-.14)**2*(.008*sin(17*a+11*b)+.005*sin(25*a-8*b))
+    taper=.97+.065*x+.031*y
+    return (s*(.904+.107*x),1.475+(.103*taper+dart)*y+.006*x,.015+(.104*taper+dart)*z)
+   mesh.surface(pad,leather,hand,32,18)
    def welt(u,t):
     a=u*pi*2;z=t*pi*2
     def sp(n):return math.copysign(abs(n)**.78,n)
-    return (s*(.906+.107*sp(cos(a))+.0016*cos(a)*cos(z)),1.475+.099*sp(sin(a))+.0016*sin(a)*cos(z),.015+s*.0016*sin(z))
+    x=sp(cos(a));y=sp(sin(a))
+    return (s*(.904+.107*x+.00185*cos(a)*cos(z)),1.475+.103*(.97+.065*x+.031*y)*y+.006*x+.00185*sin(a)*cos(z),.015+s*.00185*sin(z))
    mesh.surface(welt,leather,hand,32,5)
-   mesh.ell((s*.859,1.413,.072),(.069,.050,.055),leather,hand,18,12,.76,-.26*s)
+   mesh.ell((s*.853,1.415,.074),(.072,.048,.052),leather,hand,20,13,.75,-.32*s)
    # Sewn wrap with a rounded profile and contiguous stripes, sharing a common wrist axis.
    def wrap(u,dist,r):
     a=u*pi*2
