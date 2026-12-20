@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Theboxer">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="data:,"><title>Theboxer</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -117,6 +121,10 @@ main.guide #hint{max-width:94vw;font-size:16px}
 #lenses output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:350px){#tools #lens,#help{padding:0 9px}}
 @media(min-width:630px) and (max-height:540px){#lenses{grid-template-columns:1fr 1fr 1fr 2.9fr;gap:7px}#lenses label{grid-column:auto;margin:0 0 0 8px}}
+html.focus #game{width:100dvw;height:100dvh}
+html.focus #tools:not([hidden]) #lens,html.focus body:has(#tools:not([hidden])) #help{display:none}
+html.focus #tools #fullscreen{opacity:.6;background:#0507097d;border-color:transparent}
+html.focus #tools #fullscreen:active{opacity:1}
 </style>
 <canvas id="game"></canvas>
 <video muted playsinline webkit-playsinline style="opacity:0"></video>
@@ -160,8 +168,9 @@ main.guide #hint{max-width:94vw;font-size:16px}
   </div><div><h2>카메라</h2>
   <p>주변을 비우고 얼굴과 양쪽 어깨가 보이면 자동으로 시작합니다. 손을 내려도 됩니다. 기본 앞손은 왼손이며 시작 전에 오른손만 높이면 오른손이 앞손입니다. 공격할 때는 양팔과 손목이 보이게 하세요. 공이 울리면 가볍게 허공에 잽과 훅을 뻗고 양손을 턱 옆에 모아 방어하세요. 굽힌 팔을 올리면 어퍼컷, 높은 곳에서 포물선으로 뻗으면 오버핸드입니다.</p><p>체중을 옮겨 이동하고 고개를 기울여 피하세요. 양손을 몸 가까이에 두고 어깨를 살짝 틀어 유지하면 옆으로 돌며 시점이 바뀝니다. 정면 카메라에 등이 보이지 않게 하세요. 얼굴과 가슴을 함께 낮추면 숙입니다. 팔꿈치를 굽혀 몸 옆에서 양팔을 번갈아 가볍게 세 번 흔들면 게임에서 짧게 달립니다. 실제로 기기 쪽으로 뛰지 마세요.</p>
   </div></div>
-  <p>왼쪽 위 버튼으로 시점과 전체화면을 바꿉니다. 키보드는 방향키로 이동, Q와 E로 회전, V로 시점, F로 전체화면을 조작합니다.</p>
+  <p id="appleTip" hidden>iPad에서는 네 모서리 버튼을 누르면 상단 메뉴를 숨기는 집중 모드가 켜집니다. 같은 버튼을 눌러 돌아오세요. 주소 막대까지 숨기려면 Safari 공유 메뉴에서 홈 화면에 추가한 후 웹 앱으로 여세요.</p>
+  <p>왼쪽 위 버튼으로 시점과 화면 모드를 바꿉니다. 키보드는 방향키로 이동, Q와 E로 회전, V로 시점, F로 전체화면을 조작합니다.</p>
   <button id="switch" hidden></button>
 </dialog>
-<script type="module" src="../gray.js?v=8d88cdb893ce"></script>
+<script type="module" src="../gray.js?v=f27d1d144f94"></script>
 </html>
