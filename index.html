@@ -24,6 +24,7 @@ main.notice{inset:var(--top) auto auto var(--left);width:auto;height:auto;backgr
 main.notice #hint{font-size:13px;background:#101217e0;border-radius:14px;text-align:left;line-height:1.5;padding:8px 12px}
 main.notice #action{min-width:max-content;background:#282e37}
 dialog{width:min(400px,92vw);max-height:88vh;max-height:88dvh;padding:22px 24px 24px;background:#14161a;color:#fff;border:1px solid #ffffff30;border-radius:22px;overscroll-behavior:contain;touch-action:pan-y}
+dialog *{touch-action:pan-y}
 dialog::backdrop{background:rgb(0 0 0/.78)}
 dialog header{display:flex;align-items:center;justify-content:space-between}
 dialog h1{font-size:21px;margin:0}
@@ -62,10 +63,29 @@ dialog p{font-size:14px;line-height:1.65;margin:6px 0;color:#c7ccd3;word-break:k
 @media(max-width:360px){#pad{--key:46px;--margin:0px}}
 @media(max-height:370px){#pad{--bottom:max(8px,env(safe-area-inset-bottom))}}
 [hidden],#hint:empty{display:none!important}
+#game{touch-action:none}
+#cover{position:fixed;inset:0;background:black;overflow:hidden;pointer-events:none}
+.plate{--photo:url('./cover.png');position:absolute;left:50%;top:0;transform:translateX(-50%);height:100%;aspect-ratio:1495/1052;-webkit-mask-image:linear-gradient(90deg,transparent,black 10% 90%,transparent);mask-image:linear-gradient(90deg,transparent,black 10% 90%,transparent);transition:opacity 125ms ease-out}
+.plate::before,.pendant,.shaft{position:absolute;inset:0;background:var(--photo) center/100% 100% no-repeat}
+.plate::before{content:"";-webkit-mask-image:linear-gradient(transparent 35.5%,black 39%);mask-image:linear-gradient(transparent 35.5%,black 39%)}
+.pendant{-webkit-mask-image:linear-gradient(black 39%,transparent 47%);mask-image:linear-gradient(black 39%,transparent 47%);transform-origin:50% 0;animation:pendulum 4.9s ease-in-out infinite alternate}
+.shaft{background:radial-gradient(ellipse 12% 28% at 50% 32%,#ffda9b20,transparent 95%);transform-origin:50% 0;animation:pendulum 4.9s ease-in-out infinite alternate}
+@keyframes pendulum{from{transform:rotate(2.45deg)}to{transform:rotate(-2.45deg)}}
+.plate.dark{opacity:.16;transition-duration:48ms}
+.plate.dark .pendant{filter:brightness(.28)}
+@media(prefers-reduced-motion:reduce){.pendant,.shaft{animation:none}}
+main.home{background:none;display:block}
+main.home #action,main.choose #touchStart,body:has(main.home:not([hidden])) #help{position:fixed;inset:calc(80% - 25px) auto auto calc(50% + clamp(12px,2vh,24px));min-width:0;display:flex;align-items:center;justify-content:center;height:50px;padding:0 5px;border:none;border-radius:0;background:none;white-space:nowrap;color:#fffaeb;letter-spacing:.025em;font:750 clamp(17px,min(5.6vw,3.15vh),32px) system-ui,sans-serif;text-shadow:0 2px 8px #000,0 0 18px #000;transition:opacity .16s}
+body:has(main.home:not([hidden])) #help,main.choose #touchStart{left:auto;right:calc(50% + clamp(12px,2vh,24px));font-weight:550;color:#dbd6c9}
+body:has(main.home:not([hidden])) #help svg,body:has(main.home.choose:not([hidden])) #help{display:none}
+main.home button:hover,body:has(main.home:not([hidden])) #help:hover{color:white;text-shadow:0 0 14px #fff5}
+main.home button:active,#help:active{opacity:.65}
+main.choose #touchStart,main.choose #action{font-size:clamp(15px,min(4.45vw,2.8vh),26px)}
 </style>
 <canvas id="game"></canvas>
 <video muted playsinline webkit-playsinline style="opacity:0"></video>
-<main><p id="hint" role="status"></p><button id="action">플레이</button><button id="touchStart" hidden>조이스틱으로 플레이</button></main>
+<div id="cover" aria-hidden="true"><div class="plate"><div class="pendant"></div><div class="shaft"></div></div></div>
+<main class="home"><p id="hint" role="status"></p><button id="action">플레이 하기</button><button id="touchStart" hidden>조이스틱으로 플레이</button></main>
 <section id="pad" aria-label="조이스틱 조작" hidden>
   <div id="stick" role="group" aria-label="이동 스틱">
     <svg viewBox="0 0 100 100" fill="none" stroke="#eaf4ffac" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -81,20 +101,21 @@ dialog p{font-size:14px;line-height:1.65;margin:6px 0;color:#c7ccd3;word-break:k
     <button data-key="A">A<small>가드</small></button>
   </div>
 </section>
-<button id="help" aria-haspopup="dialog" aria-controls="manual"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M6.6 6.6a2.45 2.45 0 1 1 3.8 2.1C9.3 9.45 9 9.8 9 10.7M9 13.35v.1"/></svg>게임 설명</button>
+<button id="help" aria-haspopup="dialog" aria-controls="manual"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="8"/><path d="M6.6 6.6a2.45 2.45 0 1 1 3.8 2.1C9.3 9.45 9 9.8 9 10.7M9 13.35v.1"/></svg>게임 방법</button>
 <dialog id="manual" aria-labelledby="title">
-  <header><h1 id="title">게임 설명</h1><button id="close" aria-label="닫기" autofocus>×</button></header>
+  <header><h1 id="title">게임 방법</h1><button id="close" aria-label="닫기" autofocus>×</button></header>
   <p>파란 장갑이 내 선수입니다. 공이 울리면 상대에게 다가가 공격하고, 양손을 올려 막으세요. 3분씩 3라운드 후 심판이 승자를 알립니다.</p>
   <div class="methods"><div><h2>조이스틱</h2>
-  <p>왼쪽 스틱을 위로 밀면 전진하고 아래로 당기면 물러납니다. 좌우로 움직이며 오른쪽 버튼을 누르세요.</p>
+  <p>왼쪽 스틱으로 이동하세요. 빈 화면을 좌우로 밀면 두 선수를 중심으로 360° 회전하고, 위아래로 밀면 높이가 바뀝니다. 두 번 탭하면 원래 시점으로 돌아갑니다.</p>
   <ul class="keys">
     <li><b data-key="X">X</b>잽</li><li><b data-key="Y">Y</b>스트레이트</li>
     <li><b data-key="Z">Z</b>좌우 훅 교대</li><li><b data-key="A">A</b>길게 눌러 가드</li>
   </ul>
+  <p>A를 누른 채 X·Y로 몸통을, Z로 어퍼컷을 노리세요. 상대가 멀면 헛스윙이 됩니다.</p>
   </div><div><h2>카메라</h2>
-  <p>주변을 비우고 얼굴부터 골반까지 혼자 화면에 들어오세요. 앞손만 턱 높이로 올려 잠시 멈춥니다. 공이 울리면 가볍게 허공에 잽과 훅을 뻗고 양손을 턱 옆에 모아 방어하세요.</p>
+  <p>주변을 비우고 얼굴부터 골반까지 혼자 화면에 들어오세요. 앞손만 턱 높이로 올려 잠시 멈춥니다. 공이 울리면 가볍게 허공에 잽과 훅을 뻗고 양손을 턱 옆에 모아 방어하세요. 굽힌 팔을 아래에서 위로 올리면 어퍼컷입니다.</p><p>체중을 옮겨 이동하고 고개를 기울여 피하세요. 어깨와 골반을 함께 살짝 틀면 옆으로 돌며 시점이 바뀝니다. 정면 카메라에 등이 보이지 않게 하세요. 무릎이 보이면 앞발과 뒷발을 살짝 들어 전후 스텝을 밟을 수 있습니다.</p>
   </div></div>
   <button id="switch" hidden></button>
 </dialog>
-<script type="module" src="./ring.js?v=534a3570fecc"></script>
+<script type="module" src="./ring.js?v=81dba4abdd79"></script>
 </html>
