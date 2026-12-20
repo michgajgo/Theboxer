@@ -1,0 +1,17 @@
+MediaPipe Tasks Vision and the MediaPipe Pose Landmarker Lite float16 v1 model
+Google LLC / The MediaPipe Authors, Apache License 2.0
+https://github.com/google-ai-edge/mediapipe
+https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite
+https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+Unmodified model, WASM and loaders. The JavaScript API is bundled and minified.
+
+Three.js, Copyright © 2010-2025 three.js authors, MIT
+https://github.com/mrdoob/three.js
+
+Character meshes use CC0 MakeHuman hm08 geometry, default weights and macro targets.
+Manuel Bastioni, Data Collection AB, Joel Palmius and Jonas Hauquier.
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+See the source files in Art/base for notices and modifications in Art/build.py.
+
+The remaining textures, clothing, equipment, cage, actions and game logic were created
+for this project. No promotion, fighter likeness or licensed sports branding is included.

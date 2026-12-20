@@ -1,0 +1,13 @@
+node_modules/
+dist/
+lab/
+*.blend[0-9]
+Unity/Library/
+Unity/Temp/
+Unity/Logs/
+Unity/obj/
+Unity/UserSettings/
+Unity/Build/
+.DS_Store
+gray/
+unity-dist/

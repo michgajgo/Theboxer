@@ -1,0 +1,201 @@
+import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+
+// Baked per vertex. Shade the entire rig with a single draw and a small uniform palette.
+function surface(part,official){
+  const {color,name:n}=part.material,g=part.geometry
+  const c=n==='Hair'?official?new T.Color(.56,.244,.118):new T.Color(.36,.127,.058):color
+  const {color:occ,position:p}=g.attributes
+  const type=n.endsWith('Glove')?2:n.endsWith('Skin')||n.endsWith('Lip')?1:
+    n.endsWith('Top')?3:n.endsWith('Trunks')?4:n==='Hair'?1:n.endsWith('Belt')||n==='Piping'?6:
+    n==='Boot'||n==='Ink'?7:n==='Eye'||n==='Iris'||n==='Pupil'||n==='Pin'?8:0
+  const a=new Float32Array(p.count*4)
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)
+    const shadow=occ?.getX(i)??1
+    let r=1,b=1,k=1
+    if(type===1){
+      const mask=(cx,cy,w,h)=>Math.exp(-(((x-cx)/w)**2+((y-cy)/h)**2))
+      if(y>1.545&&z>.04){
+        const eye=mask(.032,1.739,.027,.014)
+        const cheek=mask(.05,1.708,.025,.022)
+        const jaw=mask(.044,1.642,.07,.033)
+        r+=.19*cheek-.14*jaw;k-=.10*cheek;b-=.09*cheek
+        const stubble=1-(official?.11:.25)*jaw-.28*eye
+        r*=stubble;k*=stubble;b*=stubble
+      }
+      if(y>1.6&&z<.076){
+        const fade=1-.6*T.MathUtils.smoothstep(y+(.074-z)*.4,1.68,1.79)
+        r*=fade;k*=fade;b*=fade
+      }
+    }
+    if(type===3||type===4){
+      const fold=1+Math.sin(y*131+x*13)*.048+Math.sin(z*100-y*48)*.03
+      r*=fold;k*=fold;b*=fold
+    }
+    a.set([r*c.r*shadow,k*c.g*shadow,b*c.b*shadow,type],4*i)
+  }
+  g.deleteAttribute('color')
+  g.setAttribute('finish',new T.BufferAttribute(a,4))
+  return g
+}
+const vertexShader=`
+attribute vec4 skinWeight,skinIndex,finish;
+uniform mat4 joints[19];
+uniform vec3 handA,handB;
+varying vec4 surface;
+varying vec3 N,V,rest;
+varying vec2 coord;
+float shade(vec3 d){
+  d.y*=.63;
+  return max(0.,1.-dot(d,d)*7.4)*smoothstep(-.13,.05,d.y);
+}
+void main(){
+  ivec4 j=ivec4(skinIndex);
+  mat4 m=skinWeight.x*joints[j.x]+skinWeight.y*joints[j.y]+skinWeight.z*joints[j.z]+skinWeight.w*joints[j.w];
+  vec3 world=(m*vec4(position,1.)).xyz;
+  vec4 view=viewMatrix*vec4(world,1.);
+  N=mat3(viewMatrix)*mat3(m)*normal;
+  V=-view.xyz;
+  rest=position;
+  surface=finish;
+  if(finish.w==1.||finish.w==3.)surface.rgb*=1.-.43*max(shade(handA-world),shade(handB-world));
+  coord=uv;
+  gl_Position=projectionMatrix*view;
+}`
+const fragmentShader=`
+uniform sampler2D grain;
+uniform float detail,sweat,fill;
+varying vec4 surface;
+varying vec3 N,V,rest;
+varying vec2 coord;
+float sat(float x){return clamp(x,0.,1.);}
+float gleam(vec3 n,vec3 h,float gloss){
+  float a=sat(dot(n,h));float r=a*a;r*=r;r*=r;r*=r;
+  float tight=r*r;tight*=tight;
+  return mix(r,tight*tight,gloss);
+}
+vec3 finishLight(vec3 x){
+  x=max(x,vec3(0.));
+  return sqrt(clamp((x*(2.12*x+.17))/(x*(1.91*x+.84)+.152),0.,1.));
+}
+void main(){
+  vec3 n=normalize(N),v=normalize(V);
+  float id=surface.a;
+  vec3 base=surface.rgb;
+  float rough=.65,shine=.038,wrap=0.,fuzz=.038;
+  vec3 glint=vec3(1.);
+  float fleck=0.,scalp=0.;
+  if(id>.5&&id<1.5&&rest.y>1.59){
+    // In rest space so that the fade follows the head through the entire animation.
+    float x=abs(rest.x);
+    float side=smoothstep(-.024,.094,rest.z);
+    float border=1.637+side*.12+.036*smoothstep(.054,.13,rest.z);
+    border+=.019*smoothstep(.042,.086,x)*(1.-side);
+    float ear=smoothstep(.077,.093,x)*(1.-smoothstep(.01,.047,abs(rest.z-.034)));
+    float soft=.012+.066*(1.-side);
+    scalp=smoothstep(border-.014,border+soft,rest.y)*(1.-ear);
+  }
+  float grainHeight=0.;
+  if(detail>.5){
+    vec3 noise=texture2D(grain,coord*(id>1.5&&id<2.5?1.1:4.7)).rgb-.5;
+    grainHeight=noise.r;
+    if(id>.5&&id<1.5){
+      float skinNoise=texture2D(grain,coord*1.7).r-.5;
+      grainHeight=noise.r*.62+skinNoise*.38;
+      scalp=clamp(scalp+scalp*(1.-scalp)*noise.r*3.,0.,1.);
+      base*=1.+.55*skinNoise+.38*noise.r;
+      float beard=(1.-smoothstep(1.645,1.685,rest.y))*smoothstep(1.57,1.615,rest.y)*smoothstep(.04,.105,rest.z);
+      base*=1.-beard*smoothstep(.025,.13,noise.r)*.46;
+      fleck=smoothstep(.112,.228,grainHeight)*sweat;
+    }else if(id>1.5&&id<2.5){
+      vec3 creases=texture2D(grain,coord*vec2(2.4,1.25)).rgb-.5;
+      float line=abs(fract(coord.x*2.+.5)-.5);
+      float welts=1.-smoothstep(.004,.018,abs(line-.059));
+      float stitch=welts*smoothstep(.36,.65,fract(coord.y*57.));
+      base*=1.+creases.g*.43+noise.r*.33-.36*welts+.42*stitch;
+      grainHeight=.85*creases.g+.65*noise.r+.033*stitch;
+    }else if(id>2.5&&id<4.5){
+      vec3 fold=texture2D(grain,coord*.94).rgb-.5;
+      base*=1.+fold.g*.64+noise.b*.51;
+      grainHeight=noise.b*.84+fold.g*.71;
+    }else if(id>4.5&&id<5.5){
+      base*=1.08+noise.r*1.38;grainHeight=noise.r*1.7;
+    }
+    n=normalize(n+vec3(grainHeight,noise.g,noise.b)*.28);
+  }
+  if(id>.5&&id<1.5){
+    wrap=.18;rough=.52-.2*sweat;shine=.085+.12*sweat+.5*fleck;
+    fuzz=.085;glint=vec3(1.,.91,.82);
+    base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
+    wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
+  }else if(id>1.5&&id<2.5){
+    rough=.20;shine=.38+.52*grainHeight;fuzz=.095;
+  }else if(id>2.5&&id<4.5){
+    rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
+    glint=mix(vec3(.75),sqrt(base),.62);
+  }else if(id>4.5&&id<5.5){
+    rough=.77;shine=.019;fuzz=.026;
+  }else if(id>5.5&&id<6.5){
+    shine=.082;rough=.54;fuzz=.08;
+    base*=.88+.12*sin(260.*coord.x);
+  }else if(id>6.5&&id<7.5){shine=.083;rough=.39;}
+  else if(id>7.5){shine=.32;rough=.21;}
+  // Warm overhead key, cool edge light, muted canvas bounce.
+  vec3 key=vec3(-.482,.73,.485),back=vec3(.533,.538,-.653);
+  vec3 warm=vec3(1.0,.848,.702),cool=vec3(.58,.774,1.);
+  float kd=sat((dot(n,key)+wrap)/(1.+wrap));
+  float bd=sat(dot(n,back));
+  float f=1.-sat(dot(n,v));f*=f;
+  vec3 direct=warm*kd*1.24+cool*bd*1.36;
+  vec3 bounce=vec3(.147,.168,.2)*(.76+.24*n.y)*fill;
+  vec3 diffuse=base*(bounce+direct);
+  diffuse+=vec3(.11,.018,.008)*wrap*sat(.75-abs(dot(n,key)));
+  float gloss=1.-rough;
+  vec3 spec=warm*gleam(n,normalize(v+key),gloss)*kd+
+    cool*gleam(n,normalize(v+back),gloss)*bd*1.56;
+  // Reflection of the narrow overhead strip along the shoulders and the leather.
+  vec3 refl=reflect(-v,n);
+  float strip=sat(dot(refl,vec3(.32,.931,.17)));
+  strip*=strip;strip*=strip;strip*=strip;strip*=strip;
+  strip*=1.-smoothstep(.012,.035+rough*.38,abs(refl.z-.17));
+  float edge=sat(dot(n,vec3(.82,.32,-.49)));
+  vec3 light=diffuse+glint*spec*shine+f*fuzz*(.36+direct);
+  light+=cool*(strip*shine*1.35+edge*edge*f*f*.32);
+  gl_FragColor=vec4(finishLight(light),1.);
+}`
+export function fighter(model,grain,official){
+  const chunks=[]
+  let skeleton
+  model.traverse(o=>{
+    if(!o.isSkinnedMesh)return
+    skeleton??=o.skeleton
+    chunks.push(surface(o,official))
+  })
+  const geometry=mergeGeometries(chunks)
+  if(!geometry||skeleton.bones.length!==19)throw Error('Unexpected fighter rig')
+  const palette=skeleton.bones.map(()=>new T.Matrix4())
+  const layout=skeleton.bones.map((joint,i)=>({
+    name:joint.name,parent:skeleton.bones.indexOf(joint.parent),
+    origin:new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())
+  }))
+  const uniforms={grain:{value:grain},joints:{value:palette},handA:{value:new T.Vector3()},handB:{value:new T.Vector3()},
+    detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
+  const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader})
+  const mesh=new T.Mesh(geometry,material)
+  mesh.frustumCulled=false
+  const at=new T.Vector3(),offset=new T.Vector3()
+  function apply(p,f,detail){
+    uniforms.detail.value=detail
+    uniforms.sweat.value=official?.18:Math.min(.85,.46+f.wear*.015)
+    uniforms.handA.value.copy(p.gloves[0]);uniforms.handB.value.copy(p.gloves[1])
+    for(let i=0;i<layout.length;i++){
+      const {name,parent,origin}=layout[i],q=p.bones[name]
+      if(parent<0)at.copy(p.hip)
+      else at.copy(origin).applyMatrix4(palette[parent])
+      offset.copy(origin).applyQuaternion(q)
+      palette[i].makeRotationFromQuaternion(q).setPosition(at.sub(offset))
+    }
+  }
+  return {mesh,apply}
+}

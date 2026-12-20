@@ -1,0 +1,140 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {v} from '../src/rig.js'
+import {Match,sweep,contain} from '../src/match.js'
+import {stats,cards,decision} from '../src/score.js'
+import {Tracker,idle} from '../src/pose.js'
+const close=(x,y)=>assert.ok(Math.abs(x-y)<.001)
+function game(d=1.08,guard=false){
+  const events=[]
+  const m=new Match(e=>events.push(e),{intro:.01,seconds:10,rest:.2,rounds:1},()=>.56)
+  m.tick(.02);m.brain.decide=()=>({guard});m.f[0].pos.z=d-.66;m.tick(.2)
+  m.events=events;return m
+}
+const punch=(m,kind='jab',level='head')=>m.accept({...idle(),attack:{kind,hand:kind==='cross'?-1:1,level}})
+test('moving sphere sweep catches tunnelling and rejects near misses',()=>{
+  close(sweep(v(-2),v(2),v(1),v(-1),.3),.45)
+  assert.equal(sweep(v(-2),v(2),v(0,.4),v(0,.4),.3),Infinity)
+})
+for(const kind of ['jab','cross','hook'])for(const [distance,guard,event] of [[1.05,false,'hit'],[1.04,true,'block'],[1.6,false,'miss']]){
+  test(kind+' '+event+' once',()=>{
+    const m=game(distance,guard);punch(m,kind);m.tick(.59)
+    assert.equal(m.events.filter(x=>x===event).length,1)
+    assert.equal(m.stats[0].clean>0,event==='hit')
+  })
+}
+test('no hits across stop, loss or end',()=>{
+  const m=game();punch(m);m.tick(.035);m.pause();const sec=m.remaining
+  m.tick(13);punch(m);close(m.remaining,sec);m.resume();m.tick(.36)
+  assert.equal(m.stats[0].clean,0);m.remaining=.02;punch(m);m.tick(.5)
+  assert.equal(m.phase,'end');assert.equal(m.result.method,'draw')
+  const copy=JSON.stringify(m.stats);punch(m);m.foul(0);m.tick(3);assert.equal(JSON.stringify(m.stats),copy)
+})
+test('mandatory eight despite time expiring, third knockdown still counts',()=>{
+  const m=game();m.stats[0].kd=2;m.f[1].stress=6;m.remaining=.35;punch(m,'cross');m.tick(7.9)
+  assert.equal(m.phase,'count');assert.equal(m.stats[0].kd,3);assert.equal(m.remaining,0)
+  m.tick(.6);assert.equal(m.result.winner,0)
+})
+test('KO and TKO via independent stoppages',()=>{
+  const m=game();m.f[1].wear=31;m.f[1].stress=6;punch(m);m.tick(10.4);assert.equal(m.result.method,'KO')
+  const h=game();h.f[1].wear=35.9;punch(h);h.tick(.35);assert.equal(h.result.method,'TKO')
+})
+test('round cards/defense, warning, deductions, two of three',()=>{
+  const r=stats();r[0].kd++;r[0].deduct=2;assert.deepEqual(cards(r)[0],[8,8])
+  r[0].kd=0;r[0].deduct=0;r[1].defense++;assert.equal(decision([cards(r)]),1)
+  assert.equal(decision([[[10,9],[10,9],[8,10]]]),0)
+  const m=game(.88);punch(m,'cross','low');m.tick(.42);assert.equal(m.phase,'warning')
+  m.tick(3);m.foul(0);assert.equal(m.stats[0].deduct,1);m.tick(3);m.foul(1,'intentionalInjury')
+  assert.equal(m.stats[1].deduct,2)
+})
+test('complete clock incl. 60s rest; fence apothem',()=>{
+  const m=new Match(()=>{},{rounds:2});m.brain.decide=()=>({});m.tick(184)
+  assert.equal(m.phase,'rest');m.tick(59.5);assert.equal(m.phase,'intro')
+  m.tick(185);assert.equal(m.history.length,2);assert.equal(m.phase,'end')
+  assert.ok(contain(v(9,0,9)).length()<=4.48)
+})
+function frame(lead=1,hand=1,mode='ready',n=0){
+  const p=[],w=[]
+  p[0]={x:.5,y:.19,z:0}
+  for(let i of [0,1]){
+    const j=11+i,s=i?-1:1,k=hand===s?n:0
+    p[j]={x:.5+.096*s,y:.37,z:0};p[j+12]={x:.5+.07*s,y:.69,z:0}
+    p[j+2]={x:.5+.15*s,y:.41,z:0}
+    p[j+4]={x:.5+(.112-(mode==='hook'?.158*k:0))*s,y:mode==='guard'||s===lead?.31:.39,z:0}
+    w[j]={x:s*.2,y:0,z:0};w[j+2]={x:s*.29,y:.23-.19*k,z:-.11-.19*k}
+    w[j+4]={x:s*(mode==='hook'?.16-.20*k:.17),y:-.045,z:-.19-(mode==='hook'?.15:.48)*k}
+  }
+  return [{p,w}]
+}
+function prep(lead=1){
+  const tr=new Tracker()
+  for(let t=0;t<=1000;t+=50)tr.read(frame(lead),t)
+  return tr
+}
+test('one calibrated person required; stable reacquisition',()=>{
+  const tr=prep();assert.equal(tr.base.lead,1)
+  assert.ok(tr.read([...frame(),...frame()],1050).hint);assert.ok(tr.read(frame(),1100).hint)
+  assert.ok(tr.read([],1190).hint)
+})
+for(const [lead,hand,mode,want] of [[1,1,'straight','jab'],[-1,-1,'straight','jab'],[-1,1,'straight','cross'],[1,-1,'hook','hook'],[1,1,'hook','hook']]){
+ test('camera '+want+' '+hand,()=>{
+  const tr=prep(lead),events=[]
+  for(let i=0;i<10;i++){
+    const a=tr.read(frame(lead,hand,mode,Math.min(1,i/3)),1050+i*45).input.attack
+    if(a)events.push(a.kind)
+  }
+  assert.deepEqual(events,[want])
+ })
+}
+test('guard never triggers; occlusion is uncertain',()=>{
+  const tr=prep()
+  for(let t=1050;t<2300;t+=50){
+    const i=tr.read(frame(1,1,'guard'),t).input;assert.ok(i.guard&&!i.attack)
+  }
+  const h=frame();h[0].p[15].visibility=.1;assert.equal(tr.read(h,2300).input.label,'미확정')
+})
+import {packet} from '../src/unity.js'
+test('Unity receives 19 finite joint rotations per actor and no camera image',()=>{
+ const m=game();punch(m,'hook');m.tick(.12)
+ const data=JSON.parse(packet(m,1.4,8))
+ assert.equal(data.actors.length,3)
+ for(const a of data.actors){
+   assert.equal(a.rotations.length,19)
+   for(const q of a.rotations)close(Math.hypot(q.x,q.y,q.z,q.w),1)
+ }
+ assert.equal(data.sequence,8);assert.ok(!data.image)
+})
+test('full AI bout from checks through stoppage or cards',()=>{
+ let seed=415
+ const m=new Match(()=>{},{},()=>((seed=(seed*16807)%2147483647)/2147483647))
+ for(let i=0;i<680&&m.phase!=='end';i++)m.tick(1)
+ assert.equal(m.phase,'end');assert.equal(m.result.winner,1)
+ assert.ok(['KO','TKO','decision'].includes(m.result.method))
+})
+test('weight shift and knee lift map to local movement without mirroring detection data',()=>{
+ const tr=new Tracker()
+ const pose=(dx=0,k=0)=>{
+   const data=frame(),p=data[0].p
+   p[25]={x:.6,y:.9-k,z:0};p[26]={x:.4,y:.9,z:0}
+   for(const joint of p)if(joint)joint.x+=dx
+   return data
+ }
+ for(let t=0;t<1100;t+=50)tr.read(pose(),t)
+ assert.ok(tr.read(pose(.05,.085),1100).input.forward>.3)
+ assert.ok(tr.read(pose(.05),1150).input.side>0)
+ assert.ok(tr.read(pose(-.05,-.08),1200).input.forward<-.3)
+ assert.ok(tr.read(pose(-.05),1250).input.side<0)
+})
+test('uncertain arms never add an event; losing both pauses recognition',()=>{
+ const t=prep(),f=frame()
+ f[0].p[15].visibility=.13
+ assert.equal(t.read(f,1100).input.attack,null)
+ f[0].p[16].visibility=.15
+ assert.ok(t.read(f,1150).hint)
+ assert.equal(t.base,null)
+})
+test('guard on 640 x 428 video keeps both elbows visible',()=>{
+ const tr=prep()
+ const g=tr.read(frame(1,1,'guard'),1100,640/428).input
+ assert.ok(g.guard&&!g.attack)
+})

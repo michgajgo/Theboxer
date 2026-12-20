@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.22-rc.20250304",
+    "esbuild": "0.25.9",
+    "three": "0.174.0"
+  },
+  "type": "module",
+  "name": "theboxer",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test qa/*.test.js",
+    "dev": "node tools/build.mjs dev",
+    "gray": "node tools/build.mjs gray",
+    "unity": "node tools/build.mjs unity"
+  }
+}

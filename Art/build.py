@@ -1,0 +1,346 @@
+"""Blender 4.3, headless authoring. Source coordinates = metres, Y-up, facing +Z."""
+import bpy,math,json,numpy as np
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector, Quaternion, Matrix
+from pathlib import Path
+from collections import defaultdict
+from math import pi,sin,cos,sqrt
+A=Path(__file__).resolve().parent;B=A/'base'
+WEB=A.parent/'public/art';U=A.parent/'Unity/Assets/Resources/Art'
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.render.fps=24
+scene.render.engine='CYCLES';scene.cycles.samples=12
+scene.world=bpy.data.worlds.new('Black');scene.world.color=(0,0,0)
+def V(p):return Vector((p[0],-p[2],p[1]))
+def select(*objects):
+ bpy.ops.object.select_all(action='DESELECT')
+ for o in objects:o.select_set(True)
+ bpy.context.view_layer.objects.active=objects[0]
+def export(name,*obs):
+ select(*obs)
+ bpy.ops.export_scene.gltf(filepath=str(WEB/(name+'.glb')),use_selection=True,export_animations=False,export_yup=True,export_extras=False,export_materials='EXPORT',export_vertex_color='ACTIVE')
+ bpy.ops.export_scene.fbx(filepath=str(U/(name+'.fbx')),use_selection=True,add_leaf_bones=False,axis_forward='-Z',axis_up='Y',apply_unit_scale=True,bake_anim=False,mesh_smooth_type='FACE')
+def material(name,col,rough=.56,metal=0):
+ m=bpy.data.materials.new(name);m.use_nodes=True
+ rgb=tuple((int(col[i:i+2],16)/255)**2.2 for i in (0,2,4))+(1,)
+ m.diffuse_color=rgb
+ bs=m.node_tree.nodes.get('Principled BSDF')
+ for k,v in [('Base Color',rgb),('Roughness',rough),('Metallic',metal)]:bs.inputs[k].default_value=v
+ return m
+def ins(name,col,rough=.56,metal=0):
+ if name not in bpy.data.materials:material(name,col,rough,metal)
+for p in [('Sole','1d1e20'),('Socks','ddd8ca'),('Boot','18181b',.39),('Ink','141217'),('Piping','e4dac0',.36),('Eye','a99f91'),('Hair','191410',.68),('Brow','211710',.68),('Iris','412921'),('Pupil','0b0807'),('Pin','d3d5ce',.23),('Stitch','685344'),('Canvas','899197',.88),('Fence','474b4d',.44,.43),('Post','191c20',.44),('Tube','22262b',.41,.31),('Seam','4d4e4e'),('Band','eee5d4'),('Trim','b59a65',.36,.26),('Lace','b8b7ae')]:ins(*p)
+class Mesh:
+ def __init__(self):self.v=[];self.f=[];self.w=[];self.m=[];self.uv=[]
+ def point(self,p,bone):
+  self.v.append(V(p));self.w.append({bone:1} if type(bone)==str else bone);return len(self.v)-1
+ def face(self,pts,mat,uv=None):
+  self.f.append(pts);self.m.append(mat);self.uv.append(uv or [(0,0)]*len(pts))
+ def surface(self,fn,mat,bone,N=20,M=12):
+  pts=[[self.point(fn(i/N,j/M),bone) for i in range(N+1)] for j in range(M+1)]
+  for j in range(M):
+   for i in range(N):
+    self.face([pts[j][i],pts[j][i+1],pts[j+1][i+1],pts[j+1][i]],mat,[(i/N,j/M),((i+1)/N,j/M),((i+1)/N,(j+1)/M),(i/N,(j+1)/M)])
+ def ell(self,c,r,mat,b,N=18,M=12,power=1,angle=0):
+  def soft(a):return math.copysign(abs(a)**power,a)
+  def fn(u,t):
+   a=u*pi*2;z=(t-.5)*pi
+   x=r[0]*soft(cos(a)*cos(z));y=r[1]*soft(sin(z))
+   return (c[0]+x*cos(angle)-y*sin(angle),c[1]+y*cos(angle)+x*sin(angle),c[2]-r[2]*soft(sin(a)*cos(z)))
+  # Reduce geometry dedicated to tiny details. Silhouette-critical padding stays rounded.
+  if max(r)<.03:N=min(N,10);M=min(M,6)
+  elif min(r)<.018:N=min(N,18);M=min(M,6)
+  elif mat in ['Boot','Sole','Ink','Post']:N=min(N,16);M=min(M,9)
+  self.surface(fn,mat,b,N,M)
+ def tube(self,a,b,r,mat,bone=None,n=12):
+  a=Vector(a);b=Vector(b);d=(b-a).normalized()
+  x=d.orthogonal().normalized();y=d.cross(x)
+  self.surface(lambda u,t:a.lerp(b,t)+r*(x*cos(2*pi*u)+y*sin(2*pi*u)),mat,bone,n,1)
+ def build(self,name,arm=None):
+  m=bpy.data.meshes.new(name);m.from_pydata(self.v,[],self.f);m.update()
+  mats=list(dict.fromkeys(self.m));uv=m.uv_layers.new(name='UVMap')
+  for k in mats:m.materials.append(bpy.data.materials[k])
+  for i,p in enumerate(m.polygons):
+   p.material_index=mats.index(self.m[i]);p.use_smooth=self.m[i] not in ['Fence','Canvas']
+   for l,co in zip(p.loop_indices,self.uv[i]):uv.data[l].uv=co
+  o=bpy.data.objects.new(name,m);scene.collection.objects.link(o)
+  if arm:
+   o.parent=arm;mod=o.modifiers.new('LBS','ARMATURE');mod.object=arm
+   groups={k:o.vertex_groups.new(name=k) for k in arm.data.bones.keys()}
+   for i,weight in enumerate(self.w):
+    for k,w in weight.items():
+     if w>.0001:groups[k].add([i],w,'REPLACE')
+  return o
+def skeleton(name):
+ arm=bpy.data.armatures.new(name);ob=bpy.data.objects.new(name,arm);scene.collection.objects.link(ob)
+ select(ob);bpy.ops.object.mode_set(mode='EDIT')
+ def bone(k,a,b,parent=None):
+  e=arm.edit_bones.new(k);e.head=V(a);e.tail=V(b)
+  if parent:e.parent=arm.edit_bones[parent]
+ bone('Hips',(0,.99,0),(0,1.08,0))
+ bone('Spine',(0,1.08,0),(0,1.24,0),'Hips')
+ bone('Chest',(0,1.24,0),(0,1.59,.015),'Spine')
+ bone('Neck',(0,1.59,.015),(0,1.655,.035),'Chest')
+ bone('Head',(0,1.655,.035),(0,1.85,.05),'Neck')
+ for side,s in [('Left',1),('Right',-1)]:
+  def seg(k,a,b,parent):bone(side+k,(s*a[0],a[1],a[2]),(s*b[0],b[1],b[2]),parent if parent in ['Chest','Hips'] else side+parent)
+  seg('Shoulder',(.03,1.48,.015),(.2,1.475,.015),'Chest')
+  seg('UpperArm',(.2,1.475,.015),(.52,1.475,.015),'Shoulder')
+  seg('LowerArm',(.52,1.475,.015),(.80,1.475,.015),'UpperArm')
+  seg('Hand',(.80,1.475,.015),(.907,1.475,.015),'LowerArm')
+  seg('UpperLeg',(.116,.984,0),(.116,.549,0),'Hips')
+  seg('LowerLeg',(.116,.549,0),(.116,.079,0),'UpperLeg')
+  seg('Foot',(.116,.079,0),(.116,.025,.17),'LowerLeg')
+ bpy.ops.object.mode_set(mode='OBJECT')
+ return ob
+verts=[];uv=[];faces=[];groups=defaultdict(set)
+for line in open(B/'base.obj'):
+ s=line.split()
+ if not s:continue
+ if s[0]=='v':verts.append(list(map(float,s[1:])))
+ if s[0]=='vt':uv.append(tuple(map(float,s[1:3])))
+ if s[0]=='g':g=s[1]
+ if s[0]=='f':
+  f=[int(a.split('/')[0])-1 for a in s[1:]];groups[g].update(f)
+  if g=='body':faces.append((f,[uv[int(a.split('/')[1])-1] for a in s[1:]]))
+weights=[defaultdict(float) for i in verts]
+for name,arr in json.load(open(B/'weights'))['weights'].items():
+ part=name.split('.')[0];side='Left' if name.endswith('.L') else 'Right'
+ key='Head'
+ for p,k in [('shoulder','Shoulder'),('clavicle','Shoulder'),('upperarm','UpperArm'),('lowerarm','LowerArm'),('wrist','Hand'),('finger','Hand'),('metacarpal','Hand'),('upperleg','UpperLeg'),('lowerleg','LowerLeg'),('foot','Foot'),('toe','Foot')]:
+  if part.startswith(p):key=side+k
+ if part.startswith(('breast','spine01','spine02','spine03')):key='Chest'
+ if part.startswith(('pelvis','root')):key='Hips'
+ if part.startswith(('spine04','spine05')):key='Spine'
+ if part.startswith('neck'):key='Neck'
+ for i,w in arr:weights[i][key]+=w
+def bake_occlusion(obj):
+ # Local, short range visibility. Small concentric hemispheres keep the bake stable under skinning.
+ m=obj.data
+ tree=BVHTree.FromPolygons([v.co for v in m.vertices],[p.vertices[:] for p in m.polygons])
+ count=20
+ samples=[]
+ for i in range(count):
+  az=i*2.399963;radius=sqrt((i+.5)/count)
+  samples.append((radius*cos(az),radius*sin(az),sqrt(1-radius**2)))
+ layer=m.color_attributes.new(name="Occlusion",type='BYTE_COLOR',domain='POINT')
+ for vert in m.vertices:
+  n=vert.normal.copy();x=n.orthogonal().normalized();y=n.cross(x)
+  o=vert.co+n*.001;total=0
+  for a,b,c in samples:
+   dist=tree.ray_cast(o,a*x+b*y+c*n,.16)[3]
+   if dist!=None:total+=(1-dist/.16)**1.4
+  ao=max(.16,1.0-1.05*total/count)
+  layer.data[vert.index].color=(ao,ao,ao,1)
+ m.color_attributes.active_color=layer
+def body(name,blend,col,kit,glove,band,ref=False):
+ v=np.array(verts)
+ for nm,k in zip(('african-male-young','asian-male-young','caucasian-male-young','universal-male-young-maxmuscle-averageweight'),blend):
+  tar=np.loadtxt(B/(nm+'.target'));v[tar[:,0].astype(int)]+=tar[:,1:]*k
+ idx=list(groups['body']);v[:,1]-=v[idx,1].min();v*=1.85/v[idx,1].max()
+ def joint(k):return Vector(v[list(groups['joint-'+k])].mean(axis=0))
+ mesh=Mesh();arma=skeleton(name+'Rig')
+ skin=name+'Skin';top=name+'Top';pants=name+'Trunks';leather=name+'Glove';belt=name+'Belt';lip=name+'Lip'
+ ins(skin,col,.49);ins(top,kit,.67);ins(pants,'11141c' if ref else kit,.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
+ trans={}
+ for prefix,k,s in [('l-','Left',1),('r-','Right',-1)]:
+  for part,start,end,root,axis in [('UpperArm','shoulder','elbow',(s*.20,1.475,.015),(s,0,0)),('LowerArm','elbow','hand',(s*.52,1.475,.015),(s,0,0)),('UpperLeg','upper-leg','knee',(s*.116,.984,0),(0,-1,0)),('LowerLeg','knee','ankle',(s*.116,.549,0),(0,-1,0))]:
+   o=joint(prefix+start);ray=joint(prefix+end)-o
+   trans[k+part]=(o,ray.rotation_difference(Vector(axis)),Vector(root))
+  trans[k+'Hand']=trans[k+'LowerArm']
+  trans[k+'Foot']=(joint(prefix+'ankle'),Quaternion(),Vector((s*.116,.079,0)))
+ ids={};xyz={}
+ for i in idx:
+  raw=Vector(v[i]);p=Vector((0,0,0));ws=weights[i] or {'Hips':1}
+  ws=dict(sorted(ws.items(),key=lambda i:-i[1])[:4]);ws={k:w/sum(ws.values()) for k,w in ws.items()}
+  for part,w in ws.items():
+   if part in trans:
+    o,q,root=trans[part];p+=(root+q@(raw-o))*w
+   else:p+=raw*w
+  if abs(p.x)>.18 and 1.17<p.y<1.64:
+   # Add upper arm volume and retain a rounded flexor surface.
+   scale=1+.31*math.exp(-((abs(p.x)-.356)/.105)**2)+.09*math.exp(-((abs(p.x)-.593)/.084)**2)
+   p.y=1.475+(p.y-1.475)*scale;p.z=.015+(p.z-.015)*scale
+   t=min(1,max(0,(abs(p.x)-.449)/.137))
+   if .411<abs(p.x)<.642:
+    side='Left' if p.x>0 else 'Right'
+    ws={side+'UpperArm':1-t,side+'LowerArm':t}
+  if not ref and 1.09<p.y<1.59 and abs(p.x)<.24:
+   # A stronger rib cage and small compression folds around the waist and deltoid.
+   h=p.y; x=p.x; e=math.exp(-((h-1.19)/.087)**2)
+   w=.0032*sin(h*185+sin(x*21)*2.2)*e+.002*sin(h*114+x*22)*e
+   p.z=.012+(p.z-.012)*(1.075+8*w)
+   p.x*=1+.052*math.exp(-((h-1.345)/.16)**2)+4*w
+  if not ref and .7<p.y<1.10:
+   tuck=min(1,(p.y-.7)*22,(1.10-p.y)*28)
+   p.x*=1-.15*tuck;p.z*=1-.215*tuck
+  if p.y<.14:p.y=max(.025,p.y)
+  if p.y<.38 and not ref:p.x*=1.02
+  xyz[i]=p;ids[i]=mesh.point(p,ws)
+ eyes=joint('l-eye')
+ for f,uvs in faces:
+  c=sum((xyz[i] for i in f),Vector())/len(f);x,y,z=abs(c.x),c.y,c.z
+  mat=skin
+  if x>.79 and y>1.12:continue
+  if y<.155:continue
+  if y<.36:mat='Socks'
+  if y<.72 and ref:mat=pants
+  if .69<y<1.09:mat=pants
+  if 1.056<y<1.112:mat=belt
+  if 1.11<=y<1.57 and x<(.39 if ref else .238) and (y<1.494 or x>.09 or z<-.033):mat=top
+  if (y>1.81-.088*max(0,(.128-z)/.22) and z<.145) or (y>1.66 and z<.005):mat='Hair'
+  if abs(y-1.658)<.007 and x<.027 and z>.148:mat=lip
+  if ref and .15<=y<=1.06:mat=pants
+  mesh.face([ids[i] for i in f],mat,uvs)
+ for s,side in [(1,'Left'),(-1,'Right')]:
+  x=s*eyes.x;h=eyes.y;z=eyes.z
+  mesh.ell((x,h,z+.003),(.014,.010,.017),'Eye','Head')
+  mesh.ell((x,h,z+.022),(.0069,.0066,.003),'Iris','Head')
+  mesh.ell((x,h,z+.024),(.0043,.004,.0013),'Pupil','Head',12,8)
+  mesh.ell((x-.001,h+.002,z+.025),(.001,.0012,.0006),'Pin','Head',8,6)
+  mesh.ell((x,h+(.017 if ref else .014),z+.024),(.023,.0042,.007),'Brow','Head',16,8,.83,(.09 if ref else .205)*s)
+  foot=side+'Foot';hand=side+'Hand';leg=side+'UpperLeg'
+  mesh.ell((s*.116,.069,.061),(.056,.055,.135),'Boot',foot,24,12,.76)
+  mesh.ell((s*.116,.023,.059),(.059,.021,.139),'Sole',foot,24,12,.61)
+  mesh.ell((s*.116,.126,-.002),(.056,.086,.065),'Boot',foot,20,12,.67)
+  if not ref:
+   mesh.ell((s*.116,.192,-.005),(.057,.015,.066),'Ink',foot,18,6,.68)
+   mesh.ell((s*.116,.042,.057),(.059,.005,.138),belt,foot,22,6,.59)
+   mesh.ell((s*.116,.141,.051),(.037,.066,.026),'Ink',foot,14,7,.71)
+   for h in range(5):
+    mesh.tube((s*.088,.185-h*.017,.065+h*.009),(s*.144,.175-h*.017,.063+h*.009),.003,'Lace',foot,6)
+   # Loose satin trunks are layered above the compression suit.
+   def shorts(u,t):
+    a=u*pi*2;r=(.111-.032*t*t-.007*t**8)+.0055*sin(13*a+1.3*t)+.003*sin(8*a-6*t)+.002*sin(a*20+t*3)
+    return (s*(.108-.037*t*t)+r*cos(a), .69+.324*t,-r*(1.32+.29*t)*sin(a)+.014)
+   start=len(mesh.v)
+   mesh.surface(shorts,pants,leg,48,11)
+   def outer(u,t):
+    x,y,z=shorts(u,t)
+    return (s*.111+(x-s*.111)*1.026,y,z*1.026)
+   mesh.surface(lambda u,t:outer(u,.022+t*.043),belt,leg,40,1)
+   mesh.surface(lambda u,t:outer((u-.5)*.029+(0 if s==1 else .5),.066+t*.93),belt,leg,6,8)
+   for idx2 in range(start,len(mesh.v)):
+    q=min(1,max(0,(mesh.v[idx2].z-.815)/.167))
+    mesh.w[idx2]={leg:1-q,'Hips':q}
+   # Palm and thumb pad. Rolled welts sit proud of the leather.
+   mesh.ell((s*.904,1.475,.015),(.107,.099,.102),leather,hand,24,15,.78)
+   def welt(u,t):
+    a=u*pi*2;z=t*pi*2
+    def sp(n):return math.copysign(abs(n)**.78,n)
+    return (s*(.906+.107*sp(cos(a))+.0016*cos(a)*cos(z)),1.475+.099*sp(sin(a))+.0016*sin(a)*cos(z),.015+s*.0016*sin(z))
+   mesh.surface(welt,leather,hand,32,5)
+   mesh.ell((s*.859,1.413,.072),(.069,.050,.055),leather,hand,18,12,.76,-.26*s)
+   # Sewn wrap with a rounded profile and contiguous stripes, sharing a common wrist axis.
+   def wrap(u,dist,r):
+    a=u*pi*2
+    def signed(c):return math.copysign(abs(c)**.81,c)
+    return (s*dist,1.475+r*signed(cos(a)),.015+s*r*signed(sin(a)))
+   mesh.surface(lambda u,t:wrap(u,.728-.009*t,.006+.052*t),'Ink',hand,28,1)
+   profile=[(.719,.058),(.724,.073),(.729,.077),(.746,.079),(.749,.08),(.765,.081),(.768,.081),
+            (.772,.08),(.806,.081),(.811,.084),(.817,.085),(.822,.081),(.838,.073)]
+   for j,((d1,r1),(d2,r2)) in enumerate(zip(profile,profile[1:])):
+    mat=belt if j in (3,4) else 'Piping' if j==5 else 'Ink' if j in (8,9,10) else leather
+    mesh.surface(lambda u,t:wrap(u,d1+t*(d2-d1),r1+t*(r2-r1)),mat,hand,28,1)
+
+  else:
+   mesh.ell((s*.864,1.475,.015),(.103,.035,.057),'Ink',hand,18,10,.69)
+   mesh.ell((s*.831,1.451,.065),(.054,.025,.027),'Ink',hand)
+   mesh.ell((s*.378,1.475,.015),(.027,.063,.061),top,side+'UpperArm',18,10,.6)
+ if not ref:
+  def elastic(u,t):
+   a=u*2*pi;k=.996+.016*cos(2*pi*t*5)+.005*cos(a*39)-.121*t
+   return (.178*k*cos(a),.993+.109*t,.009-(.153-.027*t)*k*sin(a))
+  # A single surface carries the colour bands. Turn the top edge inward over the base layer.
+  for j in range(16):
+   mesh.surface(lambda u,t:elastic(u,(j+t)/16),pants if j in (1,12,14,15) else belt,'Hips',56,1)
+  def foldover(u,t):
+   x,y,z=elastic(u,1)
+   return (x*(1-.39*t),y-.016*t,z*(1-.38*t))
+  mesh.surface(foldover,pants,'Hips',56,1)
+  mesh.ell((0,1.033,.007),(.146,.053,.108),pants,'Hips',32,8,.72)
+ else:
+  for i in range(4):mesh.ell((0,1.485-i*.064,.139),(.006,.006,.004),'Ink','Chest',8,6)
+  mesh.ell((0,1.543,.078),(.057,.026,.018),'Ink','Neck')
+ obj=mesh.build(name,arma)
+ # Cut continuous neckline and sleeve edges. Blender interpolates the skin groups.
+ import bmesh
+ bm=bmesh.new();bm.from_mesh(obj.data)
+ for axis,factor in [(2,1.542),(0,.354 if ref else .277),(0,-.354 if ref else -.277),(2,1.101),(2,1.793)]:
+  normal=Vector((0,0,0));normal[axis]=1
+  bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=normal*factor,plane_no=normal,dist=.00001)
+ names=[m.name for m in obj.data.materials]
+ for face in bm.faces:
+  c=face.calc_center_median();x,y,z=abs(c.x),c.z,-c.y
+  mat=names[face.material_index]
+  if mat in (skin,top,belt,pants) and 1.101<y<1.60 and x<.475:
+   face.material_index=names.index(top if x<(.354 if ref else .277) and y<1.542 else skin)
+  if mat in (skin,'Hair') and y>1.758 and z>.092:
+   face.material_index=names.index('Hair' if y>1.793 else skin)
+ bm.to_mesh(obj.data);bm.free();obj.data.update()
+ select(obj);bpy.ops.object.vertex_group_limit_total(limit=4);bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+ bake_occlusion(obj)
+ export(name,arma,obj)
+ return arma
+def cage():
+ m=Mesh()
+ R=4.572/cos(pi/8)
+ for i in range(8):
+  a=(i+.5)*pi/4;b=a+pi/4
+  x=R*sin(a);z=R*cos(a);X=R*sin(b);Z=R*cos(b)
+  low=m.point((x,0,z),None);high=m.point((x,1.83,z),None)
+  lo=m.point((X,0,Z),None);hi=m.point((X,1.83,Z),None)
+  m.face([low,lo,hi,high],'Fence',[(0,0),(5.7,0),(5.7,2.74),(0,2.74)])
+  m.face([m.point((0,0,0),None),low,lo],'Canvas',[(.5,.5),(.5+x/10,.5-z/10),(.5+X/10,.5-Z/10)])
+  m.ell((x,.934,z),(.148,.955,.148),'Post',None,24,24,.46)
+  for r,y in [(.06,.065),(.047,1.82)]:
+   m.tube((x,y,z),(X,y,Z),r,'Tube',n=14)
+  for k in [-1,1]:
+   m.tube((x-.136*sin(a+k*.53),.09,z-.136*cos(a+k*.53)),(x-.146*sin(a+k*.53),1.8,z-.146*cos(a+k*.53)),.004,'Seam',n=6)
+ obj=m.build('Octagon');export('Cage',obj)
+def animate(arm,ref=False):
+ blend=Matrix.Rotation(pi/2,3,'X').to_quaternion()
+ data=arm.animation_data_create();actions={}
+ for name,frames in json.load(open(A/'motion.json')).items():
+  if (name in ['Signal','Count','Break','Verdict'])!=ref:continue
+  action=bpy.data.actions.new(arm.name+'_'+name);action.use_fake_user=True
+  data.action=action;actions[name]=action
+  for fr,s in enumerate(frames):
+   world={}
+   for bone in arm.pose.bones:
+    key=bone.name;x,y,z,w=s['bones'][key]
+    d=blend@Quaternion((w,x,y,z))@blend.inverted()
+    world[key]=d
+    if bone.parent:d=world[bone.parent.name].inverted()@d
+    rest=bone.bone.matrix_local.to_quaternion()
+    q=rest.inverted()@d@rest
+    if q.dot(bone.rotation_quaternion)<0:q.negate()
+    bone.rotation_quaternion=q;bone.keyframe_insert('rotation_quaternion',frame=fr+1)
+    if key=='Hips':
+     bone.location=rest.inverted()@(V(s['hip'])-bone.bone.head_local)
+     bone.keyframe_insert('location',frame=fr+1)
+ data.action=actions['Signal' if ref else 'Guard']
+cage()
+p=body('South',[.15,.63,.22,1.09],'a96948','192534','103861','8a969f')
+o=body('North',[.72,.08,.2,1.08],'9b5d3e','44161c','a71915','a68452')
+r=body('Official',[.19,.14,.67,.38],'c38d6c','91a6b0','16191d','16191d',True)
+for arm in [p,o,r]:animate(arm,arm==r)
+p.location=V((0,0,.72));p.rotation_euler[2]=pi
+o.location=V((0,0,-.72));r.location=V((-1,0,0));r.rotation_euler[2]=-pi/2
+scene.frame_start=1;scene.frame_end=81;scene.frame_set(19)
+for x,y,z,power,size in [(-1,3.7,1,230,2.1),(1.4,3.1,-1,185,1.8)]:
+ l=bpy.data.lights.new('Softbox','AREA');l.energy=power;l.shape='DISK';l.size=size
+ lamp=bpy.data.objects.new('Overhead',l);scene.collection.objects.link(lamp);lamp.location=V((x,y,z))
+cam=bpy.data.objects.new('Corner',bpy.data.cameras.new('Lens'));scene.collection.objects.link(cam)
+cam.location=V((1.02,1.8,2.1));cam.rotation_euler=(V((0,1.31,-.25))-cam.location).to_track_quat('-Z','Y').to_euler()
+cam.data.lens=36;scene.camera=cam
+# Pack the source maps in the .blend. Web and Unity use the same named surfaces.
+for path in (A/'Textures').glob('*.png'):
+ img=bpy.data.images.load(str(path));img.pack();img.use_fake_user=True
+for name,img in [('Canvas','Canvas'),('Fence','Wire')]:
+ m=bpy.data.materials[name];nodes=m.node_tree.nodes;links=m.node_tree.links
+ tx=nodes.new('ShaderNodeTexImage');tx.image=bpy.data.images[img+'.png']
+ links.new(tx.outputs['Color'],nodes.get('Principled BSDF').inputs['Base Color'])
+ if name=='Fence':links.new(tx.outputs['Alpha'],nodes.get('Principled BSDF').inputs['Alpha'])
+select(o);bpy.context.preferences.filepaths.save_version=0
+bpy.ops.wm.save_as_mainfile(filepath=str(A/'ShadowRing.blend'),compress=True)
