@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 const mode=process.argv[2],dev=mode==='dev',gray=mode==='gray',unity=mode==='unity'
 const dir=dev?'lab':gray?'gray':unity?'unity-dist':'dist'
 mkdirSync(dir,{recursive:true})
-for(const target of ['index.html','cover.png','menu.woff','pose','licenses',...(!gray&&!unity?['art']:[])]){
+for(const target of ['index.html','cover.png','ink.woff','pose','licenses',...(!gray&&!unity?['art']:[])]){
   if(existsSync('public/'+target))cpSync('public/'+target,dir+'/'+target,{recursive:true})
 }
 cpSync('node_modules/@mediapipe/tasks-vision/wasm',dir+'/pose',{recursive:true})
@@ -29,7 +29,7 @@ if(unity){
 }else if(!dev&&!gray){
   // The first trial is available at /gray/ and shares all inference binaries.
   mkdirSync(dir+'/gray',{recursive:true})
-  const html=readFileSync('public/index.html','utf8').replace('./ring.js','../gray.js').replace('./cover.png','../cover.png').replace('./menu.woff','../menu.woff')
+  const html=readFileSync('public/index.html','utf8').replace('./ring.js','../gray.js').replace('./cover.png','../cover.png').replace('./ink.woff','../ink.woff')
   writeFileSync(dir+'/gray/index.html',html)
   await build({...common,define:{...common.define,GRAY:'true','TRIAL':'true'},entryPoints:['src/main.js'],outfile:dir+'/gray.js',format:'esm',legalComments:'eof'})
 }

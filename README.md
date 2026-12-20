@@ -240,4 +240,4 @@ blender -b Art/ShadowRing.blend -t 2 --python-exit-code 1 -P qa/validate_art.py
 - Three.js는 MIT, MediaPipe Tasks Vision과 [Pose Landmarker Lite 모델 카드](https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite)는 Apache 2.0입니다. 포함한 모델의 SHA-256은 `59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a`입니다. 사본은 `public/licenses/`와 빌드의 `licenses/`에 있습니다.
 - 장갑, 의복, 케이지, 텍스처, 리그 조정, 키프레임, 합성 공 소리는 이 프로젝트에서 제작했습니다. ABC 문서는 링크만 제공하며 공식 승인이나 제휴 관계가 없습니다. Unity 에디터와 런타임의 이용에는 Unity 사용 조건이 적용됩니다.
 
-- 시작 메뉴의 [Black Han Sans](https://github.com/google/fonts/tree/main/ofl/blackhansans)는 SIL OFL 1.1로 배포되며 메뉴에 필요한 글자만 WOFF로 포함했습니다. [라이선스](public/licenses/BlackHanSans.txt)
+- 시작 메뉴의 [East Sea Dokdo](https://github.com/google/fonts/tree/main/ofl/eastseadokdo)는 SIL OFL 1.1로 배포되며 메뉴에 필요한 글자만 WOFF로 포함했습니다. [라이선스](public/licenses/EastSeaDokdo.txt)
