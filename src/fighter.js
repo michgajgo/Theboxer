@@ -162,7 +162,7 @@ void main(){
       vec3 fold=texture2D(grain,coord*.94).rgb-.5;
       base*=1.+fold.g*.64+noise.b*.51;
       grainHeight=noise.b*.84+fold.g*.71;
-      if(id<3.5){
+      if(id<3.5&&rest.y>1.07){
         float pull=sin(rest.y*118.+abs(rest.x)*24.+fold.r*2.);
         float folds=1.-smoothstep(.03,.21,abs(rest.y-1.21));
         float seam=1.-smoothstep(.0015,.005,abs(abs(rest.x)-.143+.2*(rest.y-1.29)));
@@ -182,6 +182,17 @@ void main(){
       vec3(grainHeight,noise.g,noise.b)*.173);
   }
   if(id>.5&&id<1.5){
+    if(rest.y>1.069&&rest.y<1.54){
+      float x=abs(rest.x),h=rest.y;
+      float center=1.-smoothstep(.0,.017,x);
+      float under=1.-smoothstep(.002,.021,abs(h-1.324-.89*(x-.073)*(x-.073)));
+      float core=(1.-smoothstep(.06,.11,x))*smoothstep(1.08,1.15,h)*(1.-smoothstep(1.29,1.325,h));
+      float ribs=1.-smoothstep(.001,.017,abs(mod(h-1.103+.06*x,.068)-.015));
+      float oblique=1.-smoothstep(.001,.014,abs(x-.071-.175*(h-1.13)));
+      float front=smoothstep(.024,.088,rest.z);
+      base*=1.-front*(.16*under*(1.-smoothstep(.104,.176,x))+.105*core*(ribs+oblique));
+      base*=1.-.118*center-.24*(1.-smoothstep(1.069,1.089,h));
+    }
     wrap=.166;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
     fuzz=.085;glint=vec3(1.,.91,.82);
     base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
@@ -193,18 +204,16 @@ void main(){
     rough=.22+grainHeight*.24;shine=.39+.67*grainHeight;fuzz=.075;
   }else if(id>2.5&&id<4.5){
     rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
-    if(id<3.5&&fill>.9){
-      float side=abs(rest.x);
-      float path=side-.112-(rest.y-1.36)*.52-.014*sin(12.*rest.y);
-      float raglan=1.-smoothstep(.001,.004,abs(path));
-      float panel=smoothstep(-.002,.002,path);
-      float knit=.5+.5*sin(715.*rest.y+61.*side)*sin(644.*rest.x);
-      base*=1.-.42*panel+.13*panel*knit;
-      base+=vec3(.019,.017,.015)*raglan;
-      float trim=1.-smoothstep(.005,.007,abs(side-.264));
-      trim*=smoothstep(1.34,1.41,rest.y);
-      float collar=1.-smoothstep(.005,.009,abs(rest.y-1.534));
-      base=mix(base,vec3(.25,.221,.16),.59*max(trim,collar));
+    if(rest.y<1.07&&rest.y>.731&&fill>.9){
+      float h=rest.y, x=abs(rest.x);
+      float slash=h+.44*x-.21*rest.z;
+      float weave=sin(415.*slash)*sin(395.*(h-.45*x));
+      float seam=1.-smoothstep(.0006,.003,min(abs(h-1.026),abs(h-.755)));
+      float mark=smoothstep(.134,.163,x)*(1.-smoothstep(.003,.005,abs(slash-.917)));
+      float flash=step(.46,fract(18.*slash))*smoothstep(.09,.18,x);
+      base*=1.+.12*weave+.28*flash-.59*seam;
+      base+=vec3(.41,.43,.48)*mark;
+      shine+=.054*flash;
     }
     glint=mix(vec3(.75),sqrt(max(vec3(0.),base)),.62);
     float piping=1.-smoothstep(.001,.004,abs(abs(rest.x)-.268));

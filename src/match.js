@@ -257,9 +257,14 @@ export class Match{
       for(const j of [0,1]){
         const target=this.input.arms[j],last=a.arms[j]
         if(!target||!last)a.arms[j]=target?{...target}:null
-        else for(const k of ['x','up','depth']){
-          const delta=target[k]-last[k]
-          last[k]+=delta*(1-Math.exp(-(Math.abs(delta)>.067?108:49)*dt))
+        else {
+          // Follow quick, reliable samples with less smoothing. No extrapolation.
+          const rate=clamp((target.speed||0)-.8,0,5)*15
+          for(const k of ['x','up','depth']){
+            const delta=target[k]-last[k]
+            last[k]+=delta*(1-Math.exp(-((Math.abs(delta)>.067?108:49)+rate)*dt))
+          }
+          last.reach=target.reach??1
         }
       }
     }else for(const f of [a,b]){

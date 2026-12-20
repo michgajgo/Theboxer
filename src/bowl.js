@@ -41,15 +41,23 @@ export function grandstand(scene,model,terrace){
      shade*=.62+.27*step(.6,color.r)+.09*step(.25,fract((pt.x+pt.z)*12.));
    }else if(uv.x>0.){
      float v=sin(phase*17.);
-     shade=mix(shade,shade.bgr,.56*step(.43,v));
+     if(shade.r<shade.b)shade=mix(shade,shade.bgr,.73*step(.43,v));
      float poolLight=pow(pool,4.);
      shade+=vec3(.028,.036,.047)*poolLight;
      float cheer=reaction*(.5+.5*v);
      float wave=sin(clock*(1.57+uv.x)+phase);
+     float hand=1.-uv.y;
+     float clap=sin(phase+clock*(9.+4.*uv.x));
+     float pump=sin(phase*3.+clock*(4.+2.*uv.x));
+     if(abs(hand)>.5){
+       pt+=mat3(instanceMatrix)*vec3(sign(hand)*.062*pump,-.036*(1.-pump),.084*pump);
+     }else if(abs(hand)>.1){
+       pt+=mat3(instanceMatrix)*vec3(sign(hand)*(.029-.043*clap),.014*clap,.022*clap);
+     }
      pt.x+=.032*wave;
      pt.y+=.123*v+.022*wave+cheer*(.16+.072*sin(phase+clock*7.));
      pt.z+=.04*cos(phase*7.);
-     shade*=vec3(.62,.71,.86)*(.39+.32*pool+.15*v+cheer*.32);
+     shade*=vec3(.81,.84,.96)*(.49+.37*pool+.15*v+cheer*.32);
      shade+=rim*(.012+.053*pool*pool);
    }else if(color.r<.72) shade*=vec3(.52,.63,.77);
    float haze=smoothstep(6.,20.,length(pt.xz));

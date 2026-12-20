@@ -9,7 +9,7 @@ public sealed class RingPresenter : MonoBehaviour
 {
     [Serializable] public class Frame {
         public int sequence;
-        public float time, fov;
+        public float time, fov, cheer;
         public Vector3 eye, target;
         public Pose[] actors;
     }
@@ -27,6 +27,12 @@ public sealed class RingPresenter : MonoBehaviour
     readonly Quaternion[,] rest = new Quaternion[3,19];
     int sequence;
     Frame current;
+    Material deck;
+    float reaction;
+#if UNITY_EDITOR
+    string[] review;
+    int lastReview = -1;
+#endif
     bool first = true;
     Vector3 aim;
     public static Transform FindBone(Transform root, string id) {
@@ -100,12 +106,18 @@ public sealed class RingPresenter : MonoBehaviour
             // The host is the sole simulation clock. Avoid Mecanim overwriting the IK.
             animator.enabled=false;
         }
-        var deck=new Material(Resources.Load<Shader>("Art/Seats"));
+        deck=new Material(Resources.Load<Shader>("Art/Seats"));
         foreach(var r in transform.Find("Grandstand").GetComponentsInChildren<Renderer>())r.sharedMaterial=deck;
         lens.enabled=false;
+#if UNITY_EDITOR
+        var path=System.IO.Path.Combine(Application.dataPath,"Editor","Review.txt");
+        if(System.IO.File.Exists(path)) review=System.IO.File.ReadAllLines(path);
+#endif
     }
     static void Surface(Material mat) {
         string id=mat.name.Split(' ')[0];
+        if(id.EndsWith("Skin"))mat.SetFloat("_Glossiness",.44f);
+        if(id.EndsWith("Trunks")||id.EndsWith("Top"))mat.SetFloat("_Glossiness",.23f);
         if(id=="Fence"){
             mat.mainTexture=Resources.Load<Texture2D>("Art/Wire");
             mat.SetFloat("_Mode",1); mat.SetFloat("_Cutoff",.36f);
@@ -129,7 +141,20 @@ public sealed class RingPresenter : MonoBehaviour
     }
     static Vector3 Position(Vector3 p)=>new Vector3(-p.x,p.y,p.z);
     void LateUpdate() {
+#if UNITY_EDITOR
+        // Play Mode checks deformations without requiring a browser connection.
+        if(review!=null && review.Length>0) {
+            int index=Mathf.FloorToInt(Time.timeSinceLevelLoad*24)%review.Length;
+            if(index!=lastReview){
+                if(index<lastReview){sequence=0;first=true;reaction=0;}
+                Receive(review[index]);lastReview=index;
+            }
+        }
+#endif
         if(current==null)return;
+        reaction=Mathf.Lerp(reaction,current.cheer,1-Mathf.Exp(-Time.unscaledDeltaTime*(current.cheer>reaction?6f:1.7f)));
+        deck.SetFloat("_Clock",current.time);
+        deck.SetFloat("_Cheer",reaction);
         lens.enabled=true;
         for(int i=0;i<3;i++){
             var pose=current.actors[i];

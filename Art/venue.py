@@ -7,12 +7,12 @@ from mathutils import Vector
 
 def assemble(export,V,material,scene):
  R=random.Random(3962); rand=R.random; choice=R.choice
- verts=[];faces=[];colors=[];tags=[]
+ verts=[];faces=[];colors=[];tags=[];motion=[]
  angle=pi/16
  tag=0
  def tint(hex):return tuple(int(hex[i:i+2],16)/255 for i in (0,2,4))
  def vertex(p,c):
-  verts.append(V(p));colors.append((*c,1));tags.append(tag);return len(verts)-1
+  verts.append(V(p));colors.append((*c,1));tags.append(tag);motion.append(0.);return len(verts)-1
  def times(c,f):return tuple(min(1,max(0,a*f)) for a in c)
  def polar(a,h,r):return (r*sin(a),h,r*cos(a))
  def ribbon(r,y,r1,y1,c,n=6):
@@ -120,24 +120,50 @@ def assemble(export,V,material,scene):
      if j:
       l=k+(j-1)*n+i;m=k+(j-1)*n+(i+1)%n
       faces.append((l,l+n,m+n,m))
+  if row<7:
+   # Visible chair backs on the lower deck. Leave an aisle at the centre.
+   tag0=tag;tag=0
+   box(x,y+.555,z+.19,.437,.55,.066,times(steel,.36))
+   tag=tag0
   profile([(-.88,.158,.14,.08,.43),(-.49,w,.139,0,.78),(-.304,w,.1,-.012,1.24),(-.24,.061,.049,-.05,1)],shirt)
-  profile([(-.285,.062,.064,-.055,.52),(-.185,.1,.111,-.1,.96),(-.123,.097,.115,-.097,.7),(-.064,.094,.103,-.1,1.32)],skin)
-  profile([(-.09,.105,.11,-.1,.88),(-.03,.098,.091,-.105,1.37),(.006,.015,.012,-.09,1.6)],hair)
-  if rand()<.21:box(x+lean,height-.074,z-.194,.18,.021,.128,hair)
-  if row<6:
-   for s in [-1,1]:box(x+lean+s*.041,height-.119,z-.199,.039,.014,.019,hair)
-  cheer=rand()<.16
+  profile([(-.293,.061,.071,-.04,.54),(-.228,.056,.058,-.065,.64),(-.205,.066,.093,-.109,.86),(-.156,.092,.109,-.099,1.15),(-.122,.096,.108,-.093,.69),(-.06,.092,.102,-.09,1.25)],skin)
+  style=rand()
+  profile([(-.089,.1,.11,-.094,.86),(-.032,.098,.091,-.092,1.19),(.012+.042*style,.015,.012,-.092,1.63)],hair)
+  if style<.2:box(x+lean,height-.074,z-.194,.18,.021,.128,hair)
+  elif style>.69:bar((x+lean,height-.08,z-.042),(x+lean,height-.323,z+.023),.092,hair,.119)
+  if row<8:
+   for side in [-1,1]:
+    box(x+lean+side*.039,height-.122,z-.192,.042,.015,.018,times(hair,.46))
+   bar((x+lean,height-.113,z-.186),(x+lean,height-.151,z-.213),.011,skin,.021,4)
+   box(x+lean,height-.176,z-.202,.047,.022 if st else .008,.013,times(skin,.32))
+  cheer=st or rand()<.175
+  clap=not cheer and rand()<.52
   for side in [-1,1]:
    sx=x+side*w+lean
-   arm=(sx+side*.062,height-.57,z-.143)
-   end=(x+side*.083,height-.56+.17*rand(),z-.292)
-   if cheer and rand()<.8:
-    arm=(sx+side*.108,height-.067,z-.08)
-    end=(sx+side*.095,height+.25,z-.2)
-   bar((sx-side*.047,height-.34,z),arm,.083,shirt,.056)
-   bar(arm,end,.056,skin if rand()<.54 else shirt,.034)
-   bar(end,(end[0],end[1]+.076,end[2]),.046,skin,.035)
-   if row<4 or st:bar((x+side*.1,height-.78,z+.05),(x+side*.13,y+.36,z-.22),.09,dark)
+   arm=(sx+side*.032,height-.56,z-.127)
+   end=(x+side*.113,height-.619+.09*rand(),z-.292)
+   raised=cheer and rand()<.82
+   if raised:
+    arm=(sx+side*.102,height-.088,z-.12)
+    end=(sx+side*.088,height+.177+rand()*.09,z-.182)
+   elif clap:end=(x+side*.057,height-.357,z-.35)
+   sleeve=(sx-side*.053,height-.333,z-.036)
+   mid=tuple((a+b)*.5 for a,b in zip(sleeve,arm))
+   bar(sleeve,mid,.087,shirt,.074)
+   bar(mid,arm,.068,skin,.048)
+   k=len(verts)
+   bar(arm,end,.052,skin,.032)
+   # UV.y encodes wrist motion. The elbow ring stays fixed, the hands follow
+   # the wrist. Sign selects left/right. Magnitude chooses clap or fist pump.
+   palm=(end[0],end[1]+(.069 if raised else .092),end[2]-.025)
+   bar(end,palm,.041,skin,.046)
+   bar(palm,(palm[0],palm[1]+.029,palm[2]),.046,skin,.011)
+   weight=side*(.75 if raised else .25 if clap else 0.)
+   for v in range(k+5,len(verts)):motion[v]=weight
+   if row<5 or st:
+    knee=(x+side*.128,y+.38,z-(.045 if st else .277))
+    bar((x+side*.098,height-.748,z+.045),knee,.1,dark,.074)
+    bar(knee,(knee[0],y+.024,knee[2]-.051),.069,dark,.046)
   tag=0
  for row in range(14):
   upper=row>=8;i=row%8
@@ -154,7 +180,7 @@ def assemble(export,V,material,scene):
  c=m.color_attributes.new(name='Crowd',type='FLOAT_COLOR',domain='POINT')
  for a,col in zip(c.data,colors):a.color=col
  uv=m.uv_layers.new(name='Seat')
- for loop in m.loops:uv.data[loop.index].uv=(tags[loop.vertex_index],0)
+ for loop in m.loops:uv.data[loop.index].uv=(tags[loop.vertex_index],motion[loop.vertex_index])
  mat=material('Grandstand','ffffff')
  nodes=mat.node_tree.nodes;links=mat.node_tree.links
  vc=nodes.new('ShaderNodeVertexColor');vc.layer_name='Crowd'

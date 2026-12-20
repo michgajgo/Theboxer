@@ -3,7 +3,8 @@ const order=['Hips','Spine','Chest','Neck','Head',...['Left','Right'].flatMap(si
  ['Shoulder','UpperArm','LowerArm','Hand','UpperLeg','LowerLeg','Foot'].map(k=>side+k))]
 export function packet(match,aspect,sequence){
  const {eye,at,fov}=viewpoint(match,aspect)
- return JSON.stringify({sequence,time:match.time,eye,target:at,fov,
+ const cheer=['count','end'].includes(match.phase)?1:Math.max(match.f[0].hurt,match.f[1].hurt)
+ return JSON.stringify({sequence,time:match.time,cheer,eye,target:at,fov,
    actors:match.poses.map(p=>({hip:p.hip,rotations:order.map(k=>{
      const {x,y,z,w}=p.bones[k];return {x,y,z,w}
    })}))})

@@ -11,6 +11,9 @@
     "test": "node --test qa/*.test.js",
     "dev": "node tools/build.mjs dev",
     "gray": "node tools/build.mjs gray",
+    "unity:open": "node tools/unity-build.mjs --open",
+    "unity:build": "node tools/unity-build.mjs",
+    "unity:review": "node tools/unity-review.mjs",
     "unity": "node tools/build.mjs unity"
   }
 }

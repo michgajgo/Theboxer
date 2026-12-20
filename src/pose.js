@@ -29,8 +29,8 @@ export const idle=()=>({guard:false,side:0,forward:0,arms:[],attack:null,label:'
 export class Tracker{
   constructor(){this.clearProfile();this.reset()}
   clearProfile(){this.lastLead=null;this.profile=[{},{}]}
-  reset(){this.raisedLeg=0;this.pulse=0;this.base=null;this.stable=[];this.last=0;this.flush()}
-  flush(){this.beats=[];this.runUntil=0;this.turnSince=0;this.history=[];this.locks=[false,false];this.cool=0}
+  reset(){this.lengths=[[],[]];this.raisedLeg=0;this.pulse=0;this.base=null;this.stable=[];this.last=0;this.flush()}
+  flush(){this.beats=[];this.runUntil=0;this.turnSince=0;this.turnSign=0;this.history=[];this.locks=[false,false];this.cool=0}
   reject(hint){this.reset();return {hint}}
   read(poses,t,aspect=4/3){
     if(poses.length!==1)return this.reject(poses.length?'한 명만 화면 안에':'화면 중앙에 서세요')
@@ -54,20 +54,31 @@ export class Tracker{
     this.last=t
     const arms=[0,1].map(i=>{
       const j=i+11,s=w[j],e=w[j+2],h=w[j+4],sign=i===0?1:-1
-      if(![j+2,j+4].every(k=>valid(p[k]))||!s||!e||!h)return null
+      if(![j+2,j+4].every(k=>valid(p[k]))||!depth||!e||!h)return null
       const len=dist(s,e)+dist(e,h)
       if(!Number.isFinite(len)||len<.32||len>1.2)return null
+      const confidence=Math.min(...[j,j+2,j+4].map(k=>p[k].visibility??1))
+      // Unitless, per-side arm length relative to shoulder span. Ignore
+      // foreshortened estimates and keep the median robust to a single spike.
+      const ratio=len/Math.max(.22,dist(w[11],w[12])),samples=this.lengths[i]
+      if(confidence>.8&&ratio>1.05&&ratio<2.34&&samples.length<21)samples.push(ratio)
+      let reach=1
+      if(samples.length>=3){
+        const median=[...samples].sort((a,b)=>a-b)[samples.length>>1]
+        reach=clamp(median/1.55,.86,1.14)
+      }
       // Mirroring is CSS-only. 11,13,15 always belong to the user's anatomical left.
       return {sign,x:(p[j+4].x-x)*aspect/size,up:(y-p[j+4].y)/size,
         depth:(s.z-h.z)/len,elbow:(s.z-e.z)/len,bend:dist(s,h)/len,
         wide:(p[j+2].x-x)*aspect/size*sign,elbowUp:(y-p[j+2].y)/size,
         turn:(w[12-i].z-s.z)/len,
-        confidence:Math.min(...[j,j+2,j+4].map(k=>p[k].visibility??1))}
+        confidence,reach,speed:0}
     })
     const knees=[25,26].every(k=>valid(p[k]))?(p[26].y-p[25].y)/size:null
     // Depth comes from pose world coordinates, not the mirrored preview.
     const face=(p[0].x-x)*aspect/size
-    const hips=visibleHip&&[23,24].every(k=>Number.isFinite(w[k]?.z))
+    const hipDepth=visibleHip&&[23,24].every(k=>Number.isFinite(w[k]?.x+w[k]?.y+w[k]?.z))
+    const hips=hipDepth
       ?(w[24].z-w[23].z)/Math.max(.16,dist(w[23],w[24])):0
     const head=p[0].y,axes=faceAxes(p,aspect)
     if(!this.base){
@@ -86,6 +97,15 @@ export class Tracker{
     const b=this.base,input=idle()
     input.lead=b.lead
     input.arms=arms
+    const previous=this.history.at(-1)
+    if(previous&&t-previous.t>=12&&t-previous.t<125){
+      for(const [j,a] of arms.entries()){
+        const old=previous.arms[j]
+        if(!a||!old||Math.min(old.confidence,a.confidence)<.8)continue
+        const ds=Math.hypot(a.depth-old.depth,(a.x-old.x)*.8,(a.up-old.up)*.8)
+        a.speed=clamp((ds-.018)*1000/(t-previous.t),0,12)
+      }
+    }
     const axis=(v,d)=>Math.sign(v)*clamp((Math.abs(v)-d)*6,0,1)
     input.side=axis((x-b.x)*aspect/b.size,.105)
     input.forward=axis(size/b.size-1,.055)*1.4
@@ -104,7 +124,7 @@ export class Tracker{
     input.tilt=offset('tilt',2.5)
     input.nod=offset('nod',2.1)
     input.gaze=clamp(lean*.84+(b.axes.ears===axes.ears?offset('yaw',2.65)*.7:0),-1,1)
-    const twist=shoulder-b.shoulder,hipYaw=hips-b.hips
+    const twist=depth?shoulder-b.shoulder:0,hipYaw=hipDepth?hips-b.hips:0
     input.turn=clamp((twist*.65+hipYaw*.35)*1.7,-1,1)
     input.sway=clamp(lean*1.35+input.tilt*.37+input.side*.29,-1,1)
     const recede=axes.width&&b.axes.width?1-axes.width/b.axes.width:0
@@ -113,13 +133,20 @@ export class Tracker{
     input.duck=clamp((drop/b.size-.096)*5.3)
     if(input.duck>.26&&input.forward<0)input.forward*=1-input.duck
     // An ordinary punching shoulder turn must not spin the camera.
-    const upperOnly=b.cropped||!visibleHip
+    const upperOnly=b.cropped||!hipDepth
     const steer=upperOnly?Math.abs(twist)>.28&&arms.every(a=>a&&a.bend<.84&&a.depth<.68):
       Math.abs(twist)>.24&&twist*hipYaw>.044&&Math.abs(hipYaw)>.115
     if(upperOnly)input.turn=clamp(twist*1.48,-1,1)
     if(!steer||t<this.cool)this.turnSince=0
-    else this.turnSince ||= t
-    input.orbit=this.turnSince&&t-this.turnSince>(upperOnly?275:205)?input.turn:0
+    else if(!this.turnSince||Math.sign(twist)!==this.turnSign){
+      this.turnSign=Math.sign(twist);this.turnSince=t
+    }
+    // Shoulder and hips agreeing can steer sooner. A single shoulder
+    // drive or an arm extending out of guard cannot trigger fast steering.
+    const settled=arms.every(a=>a&&a.confidence>.8&&a.speed<1.6&&a.bend<.8)
+    const deliberate=settled&&Math.abs(twist)>.35&&(upperOnly?Math.abs(input.gaze)>.22:Math.abs(hipYaw)>.16)
+    const dwell=deliberate?(upperOnly?146:105):(upperOnly?235:185)
+    input.orbit=this.turnSince&&t-this.turnSince>=dwell?input.turn:0
     if(input.orbit){
       // Angle a step into a circle, keeping the boxer facing the opponent.
       input.side=clamp(input.side+.45*input.orbit,-1,1)

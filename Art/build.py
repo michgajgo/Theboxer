@@ -141,7 +141,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
  def joint(k):return Vector(v[list(groups['joint-'+k])].mean(axis=0))
  mesh=Mesh();arma=skeleton(name+'Rig')
  skin=name+'Skin';top=name+'Top';pants=name+'Trunks';leather=name+'Glove';belt=name+'Belt';lip=name+'Lip'
- ins(skin,col,.49);ins(top,kit,.67);ins(pants,'11141c' if ref else ('181b24' if name=='North' else '101d2e'),.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
+ ins(skin,col,.49);ins(top,kit if ref else ('a21b21' if name=='North' else '12499a'),.53);ins(pants,'11141c' if ref else ('181b24' if name=='North' else '101d2e'),.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
  trans={}
  for prefix,k,s in [('l-','Left',1),('r-','Right',-1)]:
   for part,start,end,root,axis in [('UpperArm','shoulder','elbow',(s*.20,1.475,.015),(s,0,0)),('LowerArm','elbow','hand',(s*.52,1.475,.015),(s,0,0)),('UpperLeg','upper-leg','knee',(s*.116,.984,0),(0,-1,0)),('LowerLeg','knee','ankle',(s*.116,.549,0),(0,-1,0))]:
@@ -171,20 +171,28 @@ def body(name,blend,col,kit,glove,band,ref=False):
    if .411<abs(p.x)<.642:
     side='Left' if p.x>0 else 'Right'
     ws={side+'UpperArm':1-t,side+'LowerArm':t}
-  if not ref and 1.09<p.y<1.59 and abs(p.x)<.24:
-   # A stronger rib cage and small compression folds around the waist and deltoid.
-   h=p.y; x=p.x; e=math.exp(-((h-1.19)/.087)**2)
-   w=.0032*sin(h*185+sin(x*21)*2.2)*e+.002*sin(h*114+x*22)*e
-   # Broaden the lats, shape the pectoral and rear deltoid under a fitted vest.
-   lat=math.exp(-((h-1.39)/.117)**2)
-   chest=math.exp(-((abs(x)-.091)/.067)**2-((h-1.379)/.069)**2)
-   cut=math.exp(-((abs(x)-.087)/.062)**2-((h-1.454)/.09)**2)
-   p.z=.012+(p.z-.012)*(1.075+8*w+.105*chest+.023*lat+(.09*cut if p.z<0 else 0))
-   if p.z<0:p.z+=.008*math.exp(-(x/.027)**2)*lat
-   p.x*=1+.049*lat+.052*math.exp(-((h-1.345)/.16)**2)+4*w
-  if not ref and .7<p.y<1.10:
-   tuck=min(1,(p.y-.7)*22,(1.10-p.y)*28)
-   p.x*=1-.15*tuck;p.z*=1-.215*tuck
+  if not ref and .65<p.y<1.59 and abs(p.x)<.32:
+   # Continuous skin through the waistband. Preserve the original pelvis
+   # and spine influences even when the athlete twists into a hook.
+   h=p.y;x=abs(p.x)
+   def bell(cx,cy,sx,sy):return math.exp(-((x-cx)/sx)**2-((h-cy)/sy)**2)
+   lat=bell(.124,1.36,.095,.131)
+   waist=bell(.1,1.14,.14,.142)
+   p.x*=1+.133*lat+.065*waist
+   p.z*=1+.083*waist+.072*lat
+   if p.z>0:
+    volume=.018*bell(.09,1.386,.078,.057)-.005*bell(.096,1.319,.074,.019)
+    volume+=sum(.008*bell(.041,cy,.038,.028) for cy in (1.152,1.224,1.292))
+    p.z+=volume*min(1,p.z/.089)
+   else:
+    p.z+=.009*bell(0,1.336,.024,.181)-.014*bell(.09,1.435,.074,.076)
+   # Opaque stretch fight shorts. Ease across the hip, rolled hem and waistband.
+   fit=max(0,min(1,(h-.695)*25,(1.102-h)*28))
+   rim=.016*math.exp(-((h-1.045)/.031)**2)+.016*math.exp(-((h-.75)/.021)**2)
+   p.x*=1+.042*fit+rim;p.z*=1+.053*fit+rim
+   if p.z>0:
+    cover=bell(0,.943,.093,.069)
+    p.z+=max(0,.146-p.z)*cover
   if not ref and .16<p.y<.92:
    # Posterior calf and quads taper to the original ankle and knee landmarks.
    quad=math.exp(-((p.y-.77)/.138)**2);calf=math.exp(-((p.y-.36)/.098)**2)
@@ -214,7 +222,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
   mat=skin
   if x>.79 and y>1.12:continue
   if y<.155:continue
-  if y<.36:mat='Socks'
+  if y<.225:mat='Socks'
   if y<.72 and ref:mat=pants
   if .69<y<1.09:mat=pants
   if 1.056<y<1.112:mat=belt
@@ -243,20 +251,6 @@ def body(name,blend,col,kit,glove,band,ref=False):
    # Contrasting double stitched panels on the outside of each boot.
    for j in range(2):
     mesh.tube((s*.163,.118+j*.012,.012),(s*.162,.062+j*.013,.093),.003,belt,foot,6)
-   # Loose satin trunks are layered above the compression suit.
-   def shorts(u,t):
-    a=u*pi*2;r=(.111-.032*t*t-.007*t**8)+.0055*sin(13*a+1.3*t)+.003*sin(8*a-6*t)+.002*sin(a*20+t*3)
-    return (s*(.108-.037*t*t)+r*cos(a), .69+.324*t,-r*(1.32+.29*t)*sin(a)+.014)
-   start=len(mesh.v)
-   mesh.surface(shorts,pants,leg,48,11)
-   def outer(u,t):
-    x,y,z=shorts(u,t)
-    return (s*.111+(x-s*.111)*1.026,y,z*1.026)
-   mesh.surface(lambda u,t:outer(u,.022+t*.043),belt,leg,40,1)
-   mesh.surface(lambda u,t:outer((u-.5)*.029+(0 if s==1 else .5),.066+t*.93),belt,leg,6,8)
-   for idx2 in range(start,len(mesh.v)):
-    q=min(1,max(0,(mesh.v[idx2].z-.815)/.167))
-    mesh.w[idx2]={leg:1-q,'Hips':q}
    # Palm and thumb pad. Rolled welts sit proud of the leather.
    def pad(u,t):
     # Thumb-side palm narrows into the wrist. The knuckle panel has more
@@ -290,35 +284,42 @@ def body(name,blend,col,kit,glove,band,ref=False):
   else:
    mesh.ell((s*.864,1.475,.015),(.103,.035,.057),'Ink',hand,18,10,.69)
    mesh.ell((s*.831,1.451,.065),(.054,.025,.027),'Ink',hand)
-   mesh.ell((s*.378,1.475,.015),(.027,.063,.061),top,side+'UpperArm',18,10,.6)
- if not ref:
-  def elastic(u,t):
-   a=u*2*pi;k=.996+.016*cos(2*pi*t*5)+.005*cos(a*39)-.121*t
-   return (.178*k*cos(a),.993+.109*t,.009-(.153-.027*t)*k*sin(a))
-  # A single surface carries the colour bands. Turn the top edge inward over the base layer.
-  for j in range(16):
-   mesh.surface(lambda u,t:elastic(u,(j+t)/16),pants if j in (1,12,14,15) else belt,'Hips',56,1)
-  def foldover(u,t):
-   x,y,z=elastic(u,1)
-   return (x*(1-.39*t),y-.016*t,z*(1-.38*t))
-  mesh.surface(foldover,pants,'Hips',56,1)
-  mesh.ell((0,1.033,.007),(.146,.053,.108),pants,'Hips',32,8,.72)
- else:
+ if ref:
   for i in range(4):mesh.ell((0,1.485-i*.064,.139),(.006,.006,.004),'Ink','Chest',8,6)
   mesh.ell((0,1.543,.078),(.057,.026,.018),'Ink','Neck')
  obj=mesh.build(name,arma)
- # Cut continuous neckline and sleeve edges. Blender interpolates the skin groups.
+ # Cut garment edges in place, leaving adjacent faces joined. Blender interpolates the skin groups.
  import bmesh
  bm=bmesh.new();bm.from_mesh(obj.data)
- for axis,factor in [(2,1.542),(0,.354 if ref else .277),(0,-.354 if ref else -.277),(2,1.101),(2,1.793)]:
+ cuts=[(2,1.542),(0,.354),(0,-.354),(2,1.101)] if ref else [(2,h) for h in (.732,.74,.751,1.015,1.022,1.061,1.069)]
+ for axis,factor in cuts+[(2,1.793)]:
   normal=Vector((0,0,0));normal[axis]=1
   bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=normal*factor,plane_no=normal,dist=.00001)
+ if not ref:
+  # Two bias cuts per leg form a clean chevron in both FBX and GLB.
+  for side in [-1,1]:
+   for slope in [-.34,.34]:
+    start=Vector((side*.126,0,.887))
+    normal=Vector((side,0,-slope)).normalized()
+    cloth=[f for f in bm.faces if .75<f.calc_center_median().z<1.016]
+    geo=set(cloth)
+    for f in cloth:geo.update(f.verts);geo.update(f.edges)
+    bmesh.ops.bisect_plane(bm,geom=list(geo),plane_co=start,plane_no=normal,dist=.00001)
  names=[m.name for m in obj.data.materials]
  for face in bm.faces:
   c=face.calc_center_median();x,y,z=abs(c.x),c.z,-c.y
   mat=names[face.material_index]
-  if mat in (skin,top,belt,pants) and 1.101<y<1.60 and x<.475:
-   face.material_index=names.index(top if x<(.354 if ref else .277) and y<1.542 else skin)
+  if mat in (skin,top,belt,pants) and .42<y<1.60 and x<.475:
+   if ref:
+    if y>1.101:face.material_index=names.index(top if x<.354 and y<1.542 else skin)
+   else:
+    fabric=skin
+    if .732<y<1.069:
+     fabric=pants
+     if .74<y<.751 or 1.015<y<1.022 or 1.061<y:fabric=top
+     if .751<y<1.015 and x>.126+.34*abs(y-.887):fabric=top
+     if .732<y<.74:fabric=belt
+    face.material_index=names.index(fabric)
   if mat in (skin,'Hair') and y>1.758 and z>.092:
    face.material_index=names.index('Hair' if y>1.793 else skin)
  bm.to_mesh(obj.data);bm.free();obj.data.update()

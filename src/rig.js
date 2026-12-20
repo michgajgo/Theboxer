@@ -106,7 +106,7 @@ export function rig(f,t,dt=0,directive={}){
       rest.z+=.014*Math.sin(t*5+s+f.index)
     }
     if(arm&&!ref){
-      const tracked=v(s*clamp(arm.x*s*.45,.105,.39),clamp(1.39+arm.up*.52,1.03,1.72),clamp(.155+arm.depth*.59,.215,.645))
+      const tracked=v(s*clamp(arm.x*s*.45,.105,.39),clamp(1.39+arm.up*.52,1.03,1.72),clamp(.155+arm.depth*.59*(arm.reach??1),.215,.645))
       rest.lerp(tracked,.85-.58*g)
     }
     if(!ref){

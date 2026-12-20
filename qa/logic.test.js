@@ -526,3 +526,33 @@ test('equal height hands calibrate normally',()=>{
  for(let t=0;t<=300;t+=60)tr.read(frame(1,1,'guard'),t)
  assert.equal(tr.base.lead,1)
 })
+test('per-hand calibration is bounded, ignores a spike and resets on tracking loss',()=>{
+ const tr=new Tracker()
+ let input
+ for(let t=0;t<=900;t+=50){
+   const f=frame()
+   f[0].w[13].y=t===900?.09:.34
+   f[0].w[14].y=.174
+   input=tr.read(f,t).input
+ }
+ const [l,r]=input.arms
+ assert.ok(l.reach>1&&r.reach<1&&l.reach<=1.14&&r.reach>=.86)
+ tr.read([],950)
+ assert.deepEqual(tr.lengths,[[],[]])
+})
+test('wrist response uses observation time and never promotes a small movement to a hit',()=>{
+ const quick=prep().read(frame(1,1,'straight',.14),1020).input
+ const slow=prep().read(frame(1,1,'straight',.14),1090).input
+ assert.ok(quick.arms[0].speed>slow.arms[0].speed&&slow.arms[0].speed>0)
+ assert.ok(!quick.attack&&!slow.attack)
+ assert.equal(quick.arms[1].speed,0)
+})
+test('supported rotation steers sooner and reversal starts a fresh observation',()=>{
+ const tr=prep(),f=frame(),w=f[0].w
+ w[12].z=.19;w[23]={x:.12,y:.4,z:0};w[24]={x:-.12,y:.4,z:.12}
+ assert.equal(tr.read(f,1050).input.orbit,0)
+ tr.read(f,1100)
+ assert.ok(tr.read(f,1160).input.orbit>0)
+ w[12].z=-.19;w[24].z=-.12
+ assert.equal(tr.read(f,1190).input.orbit,0)
+})
