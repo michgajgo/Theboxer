@@ -46,7 +46,7 @@ with sync_playwright() as pw:
    }
  }''',image)
  btn=p.locator('#action')
- assert btn.inner_text()=='플레이'
+ assert btn.inner_text()=='플레이 하기'
  btn.click()
  assert p.evaluate('calls.length')==0
  assert btn.inner_text()=='카메라 연결'

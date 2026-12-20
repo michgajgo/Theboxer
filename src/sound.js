@@ -42,11 +42,12 @@ export function sound(audio){
       burst(560,.84*weight,.165);burst(3070*pitch,.43,.078)
     }
     if(event==='block'){burst(1110,.52,.135);burst(4800,.22,.064);tone(211,.12,.096,.48)}
+    if(event==='break')say('브레이크')
     if(event==='warning')say('스톱. 벨트 아래입니다.')
     if(event==='number')say(['','하나','둘','셋','넷','다섯','여섯','일곱','여덟','아홉','열'][data])
     if(event==='result'){
-      const reason={KO:'케이오',TKO:'티 케이 오',decision:'판정',DQ:'실격'}[data.method]
-      say(data.winner<0?'무승부':(data.winner===0?'청 코너, 당신의 ':'홍 코너, 상대의 ')+reason+' 승리')
+      const reason={KO:'케이오',TKO:'티 케이 오',decision:'판정',technicalDecision:'기술 판정',DQ:'실격'}[data.method]
+      say(data.winner<0?({noDecision:'무판정',technicalDraw:'기술 무승부'}[data.method]||'무승부'):(data.winner===0?'청 코너, 당신의 ':'홍 코너, 상대의 ')+reason+' 승리')
     }
   }
 }

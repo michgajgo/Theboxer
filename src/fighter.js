@@ -54,6 +54,15 @@ void main(){
   ivec4 j=ivec4(skinIndex);
   mat4 m=skinWeight.x*joints[j.x]+skinWeight.y*joints[j.y]+skinWeight.z*joints[j.z]+skinWeight.w*joints[j.w];
   vec3 world=(m*vec4(position,1.)).xyz;
+  // Preserve forearm volume near the elbow during a tight guard. Linear
+  // blending shortens the local radius where the two bone weights meet.
+  if(abs(abs(position.x)-.52)<.172&&position.y>1.27&&position.y<1.65){
+    vec3 radial=vec3(0.,position.y-1.475,position.z-.015);
+    vec3 bent=mat3(m)*radial;
+    float falloff=1.-smoothstep(.065,.172,abs(abs(position.x)-.52));
+    float ratio=clamp(length(radial)/max(length(bent),.006)-1.,0.,.56);
+    world+=bent*(ratio*.84+.074)*falloff;
+  }
   vec4 view=viewMatrix*vec4(world,1.);
   N=mat3(viewMatrix)*mat3(m)*normal;
   V=-view.xyz;
@@ -114,11 +123,20 @@ void main(){
       float welts=1.-smoothstep(.004,.018,abs(line-.059));
       float stitch=welts*smoothstep(.36,.65,fract(coord.y*57.));
       base*=1.+creases.g*.43+noise.r*.33-.36*welts+.42*stitch;
+      float wear=smoothstep(.96,1.013,abs(rest.x));
+      base=mix(base,base*.85+vec3(.036,.026,.018),wear*smoothstep(.03,.22,noise.r));
       grainHeight=.85*creases.g+.65*noise.r+.033*stitch;
     }else if(id>2.5&&id<4.5){
       vec3 fold=texture2D(grain,coord*.94).rgb-.5;
       base*=1.+fold.g*.64+noise.b*.51;
       grainHeight=noise.b*.84+fold.g*.71;
+      if(id<3.5){
+        float pull=sin(rest.y*118.+abs(rest.x)*24.+fold.r*2.);
+        float folds=1.-smoothstep(.03,.21,abs(rest.y-1.21));
+        float seam=1.-smoothstep(.0015,.005,abs(abs(rest.x)-.143+.2*(rest.y-1.29)));
+        base*=1.+.115*pull*folds-.21*seam;
+        grainHeight+=.12*folds*pull-.082*seam;
+      }
     }else if(id>4.5&&id<5.5){
       base*=1.08+noise.r*1.38;grainHeight=noise.r*1.7;
     }
@@ -130,7 +148,7 @@ void main(){
     base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
     wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
   }else if(id>1.5&&id<2.5){
-    rough=.20;shine=.38+.52*grainHeight;fuzz=.095;
+    rough=.18+grainHeight*.17;shine=.43+.52*grainHeight;fuzz=.095;
   }else if(id>2.5&&id<4.5){
     rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
     glint=mix(vec3(.75),sqrt(base),.62);

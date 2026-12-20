@@ -12,7 +12,7 @@ run(process.execPath,['--test',...readdirSync('qa').filter(k=>k.endsWith('.test.
 run(process.execPath,['tools/build.mjs',...(unity?['unity']:[])])
 const git=(...args)=>run('git',args,site)
 git('clone','--branch','gh-pages','--depth','1','--single-branch',target,'.')
-const paths=['index.html','.nojekyll','ring.js','infer.js','licenses','pose',
+const paths=['index.html','cover.png','.nojekyll','ring.js','infer.js','licenses','pose',
   ...(unity?['unity']:['gray','gray.js','art'])]
 for(const file of paths){
   const src=join(output,file)

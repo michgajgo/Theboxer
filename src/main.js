@@ -1,3 +1,5 @@
+import {cover} from './cover.js'
+import {orbitControl} from './pad.js'
 import {Camera} from './camera.js'
 import {play} from './play.js'
 import {lab} from './dev.js'
@@ -6,19 +8,23 @@ import {idle} from './pose.js'
 import {controller} from './pad.js'
 const $=q=>document.querySelector(q),video=$('video'),button=$('#action'),main=$('main'),hint=$('#hint'),canvas=$('canvas')
 const manual=$('#manual'),swap=$('#switch'),touchStart=$('#touchStart')
+const lobby=cover($('#cover'))
 const debug=DEV?lab():null
 let live=false,view,input=idle(),audio,starting,last=0,frameTime=0,ready=false
 let mode='title',waiting=false,ended=false
 function screen(message='',text='',layout=''){
   hint.textContent=message;button.hidden=!text;button.textContent=text
-  main.hidden=!message&&!text;main.className=layout
+  main.hidden=!message&&!text;main.className=mode==='choose'?'home choose':layout
+  if(mode!=='choose'&&mode!=='title')lobby.stop()
   touchStart.hidden=mode!=='choose'
   video.style.opacity=layout==='guide'?'1':'0'
 }
 function unlock(){
   audio??=window.AudioContext?new AudioContext():null
   audio?.resume().catch(()=>{})
+  lobby.enable(audio)
 }
+document.addEventListener('pointerdown',()=>{if(mode==='title')unlock()},{once:true})
 function freeze(){
   if(live)view?.pause?.()
   if(mode==='touch')pad.clear()
@@ -42,6 +48,9 @@ const pad=controller($('#pad'),next=>{
     next.attack=null
   }
   if(live){input=next;view.input(next)}
+})
+orbitControl(canvas,(x,y,reset)=>{
+  if(mode==='touch'&&live&&!manual.open)view.orbit?.(x,y,reset)
 })
 const cam=new Camera(video,sample,msg=>{
   if(mode==='camera')useTouch(msg)
@@ -112,6 +121,7 @@ window.addEventListener('resize',()=>{
 })
 button.onclick=()=>{
   if(mode==='title'){
+    unlock()
     if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){unlock();useTouch();return}
     mode='choose';screen('','카메라 연결');return
   }
@@ -120,10 +130,11 @@ button.onclick=()=>{
 }
 touchStart.onclick=()=>{unlock();useTouch()}
 $('#help').onclick=()=>{
+  unlock()
   if(mode==='touch'||mode==='camera'){freeze();pad.show(false)}
   swap.hidden=!['camera','touch'].includes(mode)
   swap.textContent=mode==='touch'?'카메라 연결':'조이스틱으로 플레이'
-  manual.showModal()
+  manual.showModal();manual.scrollTop=0
 }
 $('#close').onclick=()=>manual.close()
 manual.addEventListener('close',()=>{
@@ -153,6 +164,6 @@ function loop(now){
   last=now;if(!view?.finished)requestAnimationFrame(loop)
 }
 if(DEV){
-  window.rehearse=async()=>{await start();return !!view}
+  window.rehearse=async()=>{lobby.stop();await start();return !!view}
   window.feed=sample;window.testCamera=cam
 }

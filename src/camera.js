@@ -34,9 +34,9 @@ export class Camera {
     try{await this.model()}catch{this.error('인식 모델을 불러올 수 없습니다')}
   }
   close(){
-    this.serial++;this.stopFrames();this.pending=null
+    this.serial++;this.stopFrames();this.pending=null;this.latest=null
     this.stream?.getTracks().forEach(t=>t.stop());this.stream=null
-    this.video.srcObject=null;this.tracker.reset();this.tracker.lastLead=null
+    this.video.srcObject=null;this.tracker.reset();this.tracker.clearProfile()
   }
   error(message){this.close();this.onError(message)}
   stopFrames(){
@@ -44,14 +44,14 @@ export class Camera {
     this.video.cancelVideoFrameCallback?.(this.cb)
     cancelAnimationFrame(this.raf)
   }
-  pause(){const stalled=!document.hidden&&performance.now()-this.lastSample>340;this.tracker.reset();this.pending=null;this.onSample({stalled,hint:'자세를 다시 확인합니다'})}
+  pause(){const stalled=!document.hidden&&performance.now()-this.lastSample>340;this.tracker.reset();this.pending=null;this.latest=null;this.onSample({stalled,hint:'자세를 다시 확인합니다'})}
   async connect(){
     this.close()
     if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)return this.error('HTTPS에서 카메라를 연결하세요')
     const id=this.serial,v=this.video
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
-        facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:60}}})
+        facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:60,max:60}}})
       if(id!==this.serial){stream.getTracks().forEach(t=>t.stop());return}
       this.stream=stream
       const track=stream.getVideoTracks()[0]
@@ -80,6 +80,7 @@ export class Camera {
         if(media===current)return
         media=current;this.lastFrame=performance.now()
         if(!this.pending)this.capture(this.lastFrame)
+        else this.latest=this.lastFrame
       }
       this.watch=setInterval(()=>{
         if(document.hidden)return
@@ -104,11 +105,14 @@ export class Camera {
     }catch{if(this.worker)this.fallback();else this.error('영상 인식을 다시 시작하세요')}
   }
   finish(poses,t){
-    this.pending=null
+    const latest=this.latest
+    this.pending=null;this.latest=null
     if(document.hidden||!this.stream)return
     this.lastSample=performance.now()
     if(this.lastSample-t>340){this.pause();return}
     this.onSample(this.tracker.read(poses,t,this.video.videoWidth/this.video.videoHeight),t)
+    // Acquire from the live video now. Never retain a queue of old bitmaps.
+    if(latest>t&&this.lastSample-latest<90&&this.stream&&this.video.readyState>=2)this.capture(latest)
   }
   visible(){
     if(!this.stream)return

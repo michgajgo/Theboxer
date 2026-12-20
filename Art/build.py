@@ -159,7 +159,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
    else:p+=raw*w
   if abs(p.x)>.18 and 1.17<p.y<1.64:
    # Add upper arm volume and retain a rounded flexor surface.
-   scale=1+.31*math.exp(-((abs(p.x)-.356)/.105)**2)+.09*math.exp(-((abs(p.x)-.593)/.084)**2)
+   scale=1+(.31 if ref else .375)*math.exp(-((abs(p.x)-.356)/.105)**2)+(.09 if ref else .134)*math.exp(-((abs(p.x)-.593)/.084)**2)
    p.y=1.475+(p.y-1.475)*scale;p.z=.015+(p.z-.015)*scale
    t=min(1,max(0,(abs(p.x)-.449)/.137))
    if .411<abs(p.x)<.642:
@@ -169,11 +169,20 @@ def body(name,blend,col,kit,glove,band,ref=False):
    # A stronger rib cage and small compression folds around the waist and deltoid.
    h=p.y; x=p.x; e=math.exp(-((h-1.19)/.087)**2)
    w=.0032*sin(h*185+sin(x*21)*2.2)*e+.002*sin(h*114+x*22)*e
-   p.z=.012+(p.z-.012)*(1.075+8*w)
-   p.x*=1+.052*math.exp(-((h-1.345)/.16)**2)+4*w
+   # Broaden the lats, shape the pectoral and rear deltoid under a fitted vest.
+   lat=math.exp(-((h-1.39)/.117)**2)
+   chest=math.exp(-((abs(x)-.091)/.067)**2-((h-1.379)/.069)**2)
+   p.z=.012+(p.z-.012)*(1.075+8*w+.105*chest+.023*lat)
+   p.x*=1+.049*lat+.052*math.exp(-((h-1.345)/.16)**2)+4*w
   if not ref and .7<p.y<1.10:
    tuck=min(1,(p.y-.7)*22,(1.10-p.y)*28)
    p.x*=1-.15*tuck;p.z*=1-.215*tuck
+  if not ref and .16<p.y<.92:
+   # Posterior calf and quads taper to the original ankle and knee landmarks.
+   quad=math.exp(-((p.y-.77)/.138)**2);calf=math.exp(-((p.y-.36)/.098)**2)
+   p.z*=1+.114*quad+.088*calf
+   mid=math.copysign(.116,p.x)
+   p.x=mid+(p.x-mid)*(1+.092*quad+.055*calf)
   if p.y<.14:p.y=max(.025,p.y)
   if p.y<.38 and not ref:p.x*=1.02
   xyz[i]=p;ids[i]=mesh.point(p,ws)

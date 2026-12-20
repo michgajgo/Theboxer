@@ -1,5 +1,5 @@
 """Controller and camera-free match checks on the development build."""
-import argparse
+import argparse,time
 from playwright.sync_api import sync_playwright
 ap=argparse.ArgumentParser()
 ap.add_argument('--url',default='http://localhost:3000/lab/')
@@ -15,7 +15,10 @@ with sync_playwright() as pw:
    window.attempts++
    throw new DOMException('Denied','NotAllowedError')
  }}})""")
+ assert p.locator('#action').inner_text()=='플레이 하기'
+ assert p.locator('#help').inner_text()=='게임 방법'
  p.tap('#action')
+ assert not p.locator('#help').is_visible()
  p.tap('#touchStart')
  p.locator('#stick').wait_for()
  assert p.evaluate('attempts===0')
@@ -39,6 +42,19 @@ with sync_playwright() as pw:
  touch('Cancel')
  p.wait_for_function('!m.input.guard && !m.input.forward && !document.querySelector("#pad .active")')
  print('Multitouch and pointer cancellation passed')
+ for n in range(2):
+  touch('Start',{'id':5,'x':590,'y':119})
+  touch('Move',{'id':5,'x':132,'y':81})
+  touch('End')
+ assert abs(p.evaluate('m.look.yaw')-1.7318)<.05 and p.evaluate('m.look.pitch')<0
+ p.evaluate('window.scrollTo(0,0)')
+ # Send explicit input times so slow software rendering cannot turn two taps into long presses.
+ now=time.time()
+ for off in [0,.15]:
+  for stage,dt in [('Start',0),('End',.063)]:
+   c.send('Input.dispatchTouchEvent',{'type':'touch'+stage,'timestamp':now+off+dt,'touchPoints':[{'x':316,'y':94,'id':6}] if not dt else []})
+ p.wait_for_function('!m.look.yaw && !m.look.pitch')
+ print('Full rotation and double tap reset passed')
  for key in ['X','Y','Z','Z']:
   p.wait_for_function('!m.f[0].swing && !m.f[0].cool')
   touch('Start',point('#buttons [data-key='+key+']',3))
@@ -46,7 +62,13 @@ with sync_playwright() as pw:
   p.wait_for_timeout(170)
   touch('End')
  assert p.evaluate('attacks')==[['jab',1],['cross',-1],['hook',1],['hook',-1]]
- print('Single attack per press and alternating hooks passed')
+ for key in ['X','Y','Z']:
+  p.wait_for_function('!m.f[0].swing && !m.f[0].cool')
+  touch('Start',guard)
+  touch('Start',guard,point('#buttons [data-key='+key+']',4))
+  touch('Cancel')
+ assert p.evaluate('attacks.slice(-3)')==[['jab',1],['cross',-1],['uppercut',1]]
+ print('Single attack per press, alternating hooks and chorded strikes passed')
  p.tap('#help')
  assert p.evaluate('m.paused && document.querySelector("#manual").open')
  t=p.evaluate('m.remaining')

@@ -2,15 +2,17 @@
 import {actor,rig,refMotion,clamp} from '../src/rig.js'
 import {writeFileSync} from 'node:fs'
 const out={}
-for(let clip of ['Guard','Breath','Jab','Cross','LeftHook','RightHook','Recoil','Down','Advance','Retreat','SideL','SideR','Signal','Break','Count','Verdict']){
+for(let clip of ['Guard','Breath','Jab','Cross','LeftHook','RightHook','LeftUppercut','RightUppercut','SlipL','SlipR','Duck','Recoil','Down','Advance','Retreat','SideL','SideR','Signal','Break','Count','Verdict']){
  const ref=['Signal','Break','Count','Verdict'].includes(clip)
  const a=actor(ref?2:1);a.yaw=0;a.pos.set(0,0,0)
- const kind=({Jab:'jab',Cross:'cross',LeftHook:'hook',RightHook:'hook'})[clip]
+ const kind=({Jab:'jab',Cross:'cross',LeftHook:'hook',RightHook:'hook',LeftUppercut:'uppercut',RightUppercut:'uppercut'})[clip]
  const frames=out[clip]=[],dur=kind?.55:clip==='Signal'?3.35:clip==='Down'?3:1.8
  for(let frame=0;frame<=Math.ceil(dur*24);frame++){
    const t=frame/24,h=Math.min(t/dur,1),wave=Math.sin(h*Math.PI)
-   if(kind)a.swing={kind,hand:['Jab','LeftHook'].includes(clip)?1:-1,age:t,duration:dur,level:'head'}
+   if(kind)a.swing={kind,hand:['Jab','LeftHook','LeftUppercut'].includes(clip)?1:-1,age:t,duration:dur,level:'head'}
    a.guard=clip==='Guard'?wave:0
+   if(clip==='Duck')a.duck=wave**2
+   if(clip.startsWith('Slip'))a.sway=wave**2*(clip==='SlipL'?1:-1)
    if(clip==='Recoil')a.hurt=wave**4
    if(clip==='Down')a.fall=clamp(4*wave)
    a.pos.z=({Advance:1,Retreat:-1}[clip]||0)*.57*h

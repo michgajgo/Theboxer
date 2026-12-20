@@ -19,9 +19,10 @@ export function controller(root,send){
     knob.style.transform='translate('+x*scale/.51+'%,'+y*scale/.51+'%)'
     stick.classList.toggle('active',pointer!==null||!!(x||y))
     for(const [k,b] of buttons)b.classList.toggle('active',down(k))
-    const input={...idle(),...stickAxes(x,y),guard:down('A'),lead:1}
+    const input={...idle(),touch:true,...stickAxes(x,y),guard:down('A'),lead:1}
     if(key==='X'||key==='Y'||key==='Z'){
-      input.attack={kind:{X:'jab',Y:'cross',Z:'hook'}[key],hand:key==='Z'?hook:key==='X'?1:-1,level:'head'}
+      input.attack={kind:{X:'jab',Y:'cross',Z:'hook'}[key],hand:key==='Z'?hook:key==='X'?1:-1,level:input.guard&&key!=='Z'?'body':'head'}
+      if(input.guard&&key==='Z')input.attack.kind='uppercut'
       if(key==='Z')hook=-hook
     }
     send(input)
@@ -76,4 +77,32 @@ export function controller(root,send){
   })
   window.addEventListener('keyup',e=>release(e.code))
   return {clear,show(enabled){clear();root.hidden=!enabled}}
+}
+
+// A finger on the canvas is independent of the stick and all action pointers.
+export function orbitControl(canvas,rotate){
+  let drag,tap
+  canvas.addEventListener('pointerdown',e=>{
+    if(drag||e.button!==0)return
+    canvas.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,length:0,t:e.timeStamp}
+  })
+  canvas.addEventListener('pointermove',e=>{
+    if(e.pointerId!==drag?.id)return
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+    drag.length+=Math.hypot(dx,dy);drag.x=e.clientX;drag.y=e.clientY
+    if(drag.length>3)rotate(-dx*5.6/canvas.clientWidth,dy*1.4/canvas.clientHeight,false)
+  })
+  canvas.addEventListener('pointerup',e=>{
+    if(e.pointerId!==drag?.id)return
+    if(drag.length<9&&e.timeStamp-drag.t<270){
+      if(tap&&drag.t-tap.t<350&&Math.hypot(drag.x-tap.x,drag.y-tap.y)<46){
+        rotate(0,0,true);tap=null
+      }else tap=drag
+    }else tap=null
+    drag=null
+  })
+  for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{
+    if(e.pointerId===drag?.id)drag=null
+  })
 }

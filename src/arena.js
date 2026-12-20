@@ -85,9 +85,10 @@ export function arena(scene,cage,maps){
    }else{
      o.material=new T.ShaderMaterial({
        uniforms:{tint:{value:m.color},grain:{value:maps.Grain}},
-       vertexShader:`varying vec3 n;varying vec2 t;void main(){n=normalMatrix*normal;t=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-       fragmentShader:`uniform vec3 tint;uniform sampler2D grain;varying vec3 n;varying vec2 t;
+       vertexShader:`varying float depth;varying vec3 n;varying vec2 t;void main(){depth=-(modelViewMatrix*vec4(position,1.)).z;n=normalMatrix*normal;t=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+       fragmentShader:`uniform vec3 tint;uniform sampler2D grain;varying float depth;varying vec3 n;varying vec2 t;
        void main(){
+         if(depth<.58)discard;
          float fold=texture2D(grain,t*2.).g-.5;
          float key=max(dot(normalize(n+vec3(.08*fold,.21*fold,0.)),vec3(-.46,.84,.29)),.0);
          vec3 c=sqrt(tint)*(.21+.67*key)+vec3(.18,.21,.23)*pow(key,12.);

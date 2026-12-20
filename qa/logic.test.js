@@ -8,7 +8,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<.001)
 function game(d=1.08,guard=false){
   const events=[]
   const m=new Match(e=>events.push(e),{intro:.01,seconds:10,rest:.2,rounds:1},()=>.56)
-  m.tick(.02);m.brain.decide=()=>({guard});m.f[0].pos.z=d-.66;m.tick(.2)
+  m.tick(.02);m.brain.decide=()=>({guard});m.f[0].pos.z=d+m.f[1].pos.z;m.tick(.2)
   m.events=events;return m
 }
 const punch=(m,kind='jab',level='head')=>m.accept({...idle(),attack:{kind,hand:kind==='cross'?-1:1,level}})
@@ -16,7 +16,7 @@ test('moving sphere sweep catches tunnelling and rejects near misses',()=>{
   close(sweep(v(-2),v(2),v(1),v(-1),.3),.45)
   assert.equal(sweep(v(-2),v(2),v(0,.4),v(0,.4),.3),Infinity)
 })
-for(const kind of ['jab','cross','hook'])for(const [distance,guard,event] of [[1.05,false,'hit'],[1.04,true,'block'],[1.6,false,'miss']]){
+for(const kind of ['jab','cross','hook','uppercut'])for(const [distance,guard,event] of [[1.05,false,'hit'],[1.04,true,'block'],[1.6,false,'miss']]){
   test(kind+' '+event+' once',()=>{
     const m=game(distance,guard);punch(m,kind);m.tick(.59)
     assert.equal(m.events.filter(x=>x===event).length,1)
@@ -152,4 +152,148 @@ test('joystick direction, center dead zone and clamped diagonals',()=>{
     m.tick(.1)
     assert.ok(dir*m.f[0].pos.x>0)
   }
+})
+import {viewpoint} from '../src/render.js'
+import {Rival} from '../src/ai.js'
+test('continuous orbit and touch-relative movement, including a full revolution',()=>{
+  const m=game(),origin=viewpoint(m,1.52)
+  for(let i=1;i<=48;i++){
+    m.orbit(Math.PI/24,0)
+    for(const aspect of [.5,1.52,2.33]){
+      const {eye,at}=viewpoint(m,aspect)
+      assert.ok(eye.distanceTo(at)>1.25)
+    }
+    if(i===24)assert.ok(viewpoint(m,1.52).eye.z<0)
+  }
+  close(viewpoint(m,1.52).eye.distanceTo(origin.eye),0)
+  m.orbit(Math.PI,2);close(m.look.pitch,.72)
+  const z=m.f[0].pos.z
+  m.accept({...idle(),touch:true,forward:1});m.tick(.11)
+  assert.ok(m.f[0].pos.z>z)
+  m.orbit(0,0,true);close(m.look.yaw,0);close(m.look.pitch,0)
+})
+test('one buffered combination, cleared on interruption',()=>{
+  for(const lost of [true,false]){
+    const m=game()
+    punch(m);m.tick(.235);punch(m,'cross');punch(m,'hook')
+    if(lost){m.pause();m.resume()}
+    m.tick(.65)
+    assert.equal(m.events.filter(e=>e==='swing').length,lost?1:2)
+  }
+})
+test('rapid straight can resolve over two strong samples, weak samples wait',()=>{
+  for(const confidence of [.72,1]){
+    const tr=prep()
+    tr.flush()
+    tr.read(frame(),1100)
+    const a=frame(1,1,'straight',1)
+    a[0].p[15].visibility=confidence
+    const {input}=tr.read(a,1134)
+    if(confidence<.8)assert.ok(!input.attack&&!tr.profile[0].straight)
+    else{
+      assert.equal(input.attack.kind,'jab');assert.equal(input.attack.duration,34)
+      assert.ok(tr.profile[0].straight>=.205*.82&&tr.profile[0].straight<=.205*1.11)
+    }
+  }
+})
+test('rising bent arm with advancing elbow distinguishes uppercut from raising guard',()=>{
+  for(const hand of [1,-1]){
+    const tr=prep(),j=hand===1?11:12
+    tr.flush()
+    const low=frame(),up=frame()
+    low[0].p[j+4].y=.53;low[0].p[j+2].y=.56
+    up[0].p[j+4].y=.285;up[0].p[j+2].y=.422
+    up[0].w[j+2]={x:.27*hand,y:.17,z:-.235}
+    up[0].w[j+4]={x:.14*hand,y:-.107,z:-.318}
+    tr.read(low,1100)
+    const i=tr.read(up,1200).input
+    assert.equal(i.attack?.kind,'uppercut')
+    assert.equal(i.attack.hand,hand)
+    assert.equal(tr.read(up,1280).input.attack,null)
+  }
+})
+test('short shoulder twist leaves view steady, sustained hip turn pans and lowering ducks',()=>{
+  const tr=prep(),pose=frame(),{p,w}=pose[0]
+  w[12].z=.17
+  const i=tr.read(pose,1080).input
+  assert.ok(i.turn>.2&&!i.orbit)
+  w[23]={x:.12,y:.4,z:0};w[24]={x:-.12,y:.4,z:.12}
+  assert.equal(tr.read(pose,1150).input.orbit,0)
+  p[0].y+=.09;p[0].x+=.07
+  const j=tr.read(pose,1380).input
+  assert.ok(j.orbit>.2&&j.duck>.15&&j.gaze>.4&&j.sway>.4)
+  assert.equal(tr.read(frame(),1450).input.orbit,0)
+})
+test('referee avoids the segment during circling, including near the fence',()=>{
+  const m=game();m.remaining=40
+  for(let i=0;i<1450;i++){
+    const [a,b,ref]=m.f,angle=i*.011,center=v(3.31*Math.cos(angle*.35),0,3.31*Math.sin(angle*.35))
+    const line=v(Math.cos(angle),0,Math.sin(angle))
+    a.pos.copy(center).addScaledVector(line,-.55);b.pos.copy(center).addScaledVector(line,.55)
+    m.animate(.01)
+    const near=center.clone().addScaledVector(line,Math.max(-.55,Math.min(.55,ref.pos.clone().sub(center).dot(line))))
+    assert.ok(ref.pos.distanceTo(near)>.83)
+  }
+})
+test('sustained close pressure triggers a timed break, no queued punch or points',()=>{
+  const m=game(.84)
+  m.accept({...idle(),forward:1});m.tick(1.1)
+  assert.equal(m.phase,'break')
+  punch(m);m.tick(1.4);assert.equal(m.phase,'fight')
+  assert.equal(m.stats[0].clean,0);assert.equal(m.pending,null)
+  assert.ok(m.f[0].pos.distanceTo(m.f[1].pos)>1.15)
+})
+test('rival only reacts to delayed visible actions and chooses combinations',()=>{
+  const r=new Rival(()=>.45)
+  const seen={distance:1.1,attacking:false,guard:true,hurt:false,edge:0,escape:0,recovering:false}
+  const actions=[]
+  for(let i=0;i<340;i++){
+    const current=r.decide(.01,seen)
+    if(i<16)assert.deepEqual(current,{})
+    if(current.attack)actions.push(current.attack)
+  }
+  assert.ok(actions.length>=2&&actions.some(a=>a.level==='body'))
+})
+test('simultaneous legal contact starts one count, with draw or KO at ten',()=>{
+  for(const both of [true,false]){
+    const m=game(.98)
+    for(const f of m.f.slice(0,2)){
+      f.swing={kind:'jab',hand:1,level:'head',duration:.3,age:.16}
+      f.stress=6;f.wear=both||f.index?31:2
+    }
+    m.tick(.01)
+    assert.equal(m.phase,'count');assert.equal(m.downs.length,2)
+    m.tick(9.1);assert.equal(m.phase,'count')
+    m.tick(1)
+    assert.equal(m.result.method,both?'technicalDraw':'KO')
+    assert.equal(m.result.winner,both?-1:0)
+  }
+})
+test('leaving neutral sector suspends count until return',()=>{
+  const m=game()
+  m.startCount([{index:1,rise:5.8}]);m.tick(4)
+  assert.ok(m.inCorner)
+  m.f[0].pos.set(0,0,1);m.tick(.64);close(m.elapsed,4)
+  m.tick(7);assert.notEqual(m.phase,'count')
+})
+test('referee injury ruling uses four completed rounds and partial cards',()=>{
+  for(const [cause,n,result] of [['intentional',0,'DQ'],['fair',0,'TKO'],['accidental',3,'noDecision'],
+    ['accidental',4,'technicalDecision'],['delayedIntentional',4,'technicalDraw']]){
+    const m=game();m.history=Array.from({length:n},()=>cards(stats()))
+    m.stats[0].clean=3;m.stopForInjury(1,cause)
+    assert.equal(m.result.method,result)
+  }
+})
+test('simultaneous two-arm raise remains a guard',()=>{
+  const tr=prep(),low=frame(),guard=frame(1,1,'guard')
+  tr.flush()
+  for(let j=11;j<=12;j++){
+    const hand=j===11?1:-1
+    low[0].p[j+4].y=.53;low[0].p[j+2].y=.56
+    guard[0].w[j+2]={x:.27*hand,y:.17,z:-.235}
+    guard[0].w[j+4]={x:.14*hand,y:-.107,z:-.318}
+  }
+  tr.read(low,1100)
+  const i=tr.read(guard,1200).input
+  assert.ok(i.guard&&!i.attack)
 })

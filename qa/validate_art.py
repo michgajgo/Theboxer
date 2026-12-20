@@ -2,7 +2,7 @@
 import bpy,math
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-assert len(bpy.data.actions)==28
+assert len(bpy.data.actions)==38
 assert len([i for i in bpy.data.images if i.packed_file])==7
 for actor in ['South','North','Official']:
  rig=bpy.data.objects[actor+'Rig']

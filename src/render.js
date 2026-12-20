@@ -7,7 +7,7 @@ import {arena} from './arena.js'
 export function viewpoint(match,aspect){
   const [a,b]=match.f,axis=b.pos.clone().sub(a.pos).normalize(),right=v(-axis.z,0,axis.x)
   const cut=match.phase==='end'||match.phase==='rest'
-  const side=match.phase==='intro'||match.phase==='count'||match.phase==='warning'||cut
+  const side=match.phase==='intro'||match.phase==='count'||match.phase==='warning'||match.phase==='break'||cut
   const d=b.pos.distanceTo(a.pos),mid=a.pos.clone().lerp(b.pos,.5)
   const portrait=aspect<1.03
   const eye=side?mid.clone().addScaledVector(right,Math.max(2.37,(d*.52+1.03)/aspect*2.5)).addScaledVector(axis,cut?0:-1.02)
@@ -20,6 +20,22 @@ export function viewpoint(match,aspect){
     eye.addScaledVector(axis,-.048*a.hurt)
   }
   at.y=side?1.065:1.365+.025*a.hurt
+  if(!side){
+    const {yaw,pitch}=match.look
+    const up=v(0,1,0)
+    // A continuous orbit from the default shoulder view. Increase the
+    // standoff in profile to include both heads on narrow portrait screens.
+    const span=eye.clone().sub(mid);span.y=0;span.applyAxisAngle(up,yaw)
+    const open=1-Math.pow((1+Math.cos(yaw))*.5,5)
+    const profile=Math.abs(span.clone().normalize().dot(right))
+    const pull=Math.max(span.length(),(d*.55+.48)*profile/(Math.min(aspect,1.5)*(portrait?.466:.36)),2.35)
+    span.setLength(T.MathUtils.lerp(span.length(),pull,open))
+    at.lerp(mid.clone().setY(1.22),open)
+    const altitude=Math.atan2(eye.y-at.y,span.length())+pitch
+    const dist=Math.hypot(span.length(),eye.y-at.y)
+    eye.copy(mid).add(span.setLength(dist*Math.cos(altitude)))
+    eye.y=at.y+dist*Math.sin(altitude)
+  }
   return {eye,at,fov:side?48:portrait?56:44}
 }
 export async function webRenderer(canvas){
@@ -65,6 +81,14 @@ export async function webRenderer(canvas){
     const a=first?1:1-Math.exp(-Math.min(.18,m.delta)*9)
     eye.lerp(target.eye,a);gaze.lerp(target.at,a)
     cam.position.copy(eye);cam.lookAt(gaze);cam.fov+=(target.fov-cam.fov)*a;cam.updateProjectionMatrix()
+    // Cut away a foreground official if the orbit would put him over a boxer.
+    const o=m.f[2].pos
+    athletes[2].mesh.visible=m.phase!=='fight'||!m.f.slice(0,2).some(f=>{
+      const segment=f.pos.clone().setY(1.4).sub(eye)
+      const t=T.MathUtils.clamp(o.clone().setY(1.4).sub(eye).dot(segment)/segment.lengthSq(),0,1)
+      const pt=segment.multiplyScalar(t).add(eye)
+      return pt.y<2.05&&Math.hypot(pt.x-o.x,pt.z-o.z)<.54
+    })
     renderer.render(scene,cam)
     if(!first){total+=m.delta;frames++}
     first=false
