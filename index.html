@@ -91,12 +91,17 @@ main.home #action,main.choose #touchStart,body:has(main.home:not([hidden])) #hel
  -webkit-mask-image:var(--grain);mask-image:var(--grain)}
 main.choose #action{font-size:clamp(33px,min(10vw,6.8vh),64px)}
 body:has(main.home:not([hidden])) #help svg,body:has(main.home.choose:not([hidden])) #help{display:none}
-main.home button:hover,body:has(main.home:not([hidden])) #help:hover{color:white;text-shadow:0 2px 1px #7c1515,0 0 15px #93140d}
+main.home:not(.choose) button:hover,body:has(main.home:not([hidden])) #help:hover{color:white;text-shadow:0 2px 1px #7c1515,0 0 15px #93140d}
 main.home button:active,#help:active{opacity:.65}
-main.choose #touchStart,main.home #action,main.choose #touchStart,body:has(main.home:not([hidden])) #help{
- --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='68'%3E%3Cfilter id='grain'%3E%3CfeTurbulence baseFrequency='.58 .235' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.25 0.46'/%3E%3C/filter%3E%3Cpath filter='url(%23grain)' d='M0 0H110V68H0Z'/%3E%3C/svg%3E");
- -webkit-mask-image:var(--grain);mask-image:var(--grain)}
-main.choose #action{font-size:clamp(15px,min(4.45vw,2.8vh),26px)}
+main.choose #action, main.choose #touchStart,main.retry button,main.guide #action{
+ -webkit-mask-image:none;mask-image:none;font-family:system-ui,sans-serif;letter-spacing:normal;text-shadow:none;
+ color:#fff;font-weight:700;font-size:clamp(17px,2.5vh,23px)}
+main.choose #action,main.retry #action,main.guide #action{
+ font-size:clamp(24px,4.1vh,38px);height:clamp(58px,9vh,88px);min-width:min(78vw,310px);
+ color:#101214;background:#f1efe9;border-radius:12px;padding:0 28px;text-shadow:none}
+main.choose #touchStart{margin-top:5px;text-shadow:0 2px 5px #000}
+main.retry #hint{font-size:17px;line-height:1.6}
+main.guide #hint{max-width:94vw;font-size:16px}
 #tools{position:fixed;inset:var(--top) auto auto var(--left);display:flex;align-items:center;gap:7px}
 #tools button,#lenses button{height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font:600 13px system-ui;white-space:nowrap;color:#fff;background:#0a1016a8;border:1px solid #ffffff40;padding:0 14px}
 #tools svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;fill:none}
@@ -145,17 +150,17 @@ main.choose #action{font-size:clamp(15px,min(4.45vw,2.8vh),26px)}
   </section>
   <p>파란 장갑이 내 선수입니다. 공이 울리면 상대에게 다가가 공격하고, 양손을 올려 막으세요. 3분씩 3라운드 후 심판이 승자를 알립니다.</p>
   <div class="methods"><div><h2>조이스틱</h2>
-  <p>왼쪽 스틱으로 이동하고 빈 화면을 밀어 직접 방향을 잡으세요. 두 번 탭하면 그 순간 상대 쪽으로 돌아봅니다. 두 손가락을 벌리거나 모아 확대와 축소를 조절하세요.</p>
+  <p>왼쪽 스틱을 끝까지 밀면 빠르게 달립니다. 스틱으로 이동하고 빈 화면을 밀어 직접 방향을 잡으세요. 두 번 탭하면 그 순간 상대 쪽으로 돌아봅니다. 두 손가락을 벌리거나 모아 확대와 축소를 조절하세요.</p>
   <ul class="keys">
     <li><b data-key="X">X</b>잽</li><li><b data-key="Y">Y</b>스트레이트</li>
     <li><b data-key="Z">Z</b>좌우 훅 교대</li><li><b data-key="A">A</b>길게 눌러 가드</li>
   </ul>
   <p>A를 누른 채 X·Y로 몸통을, Z로 어퍼컷을 노리세요. 전진하며 Y를 누르면 오버핸드, 후진하며 Z를 누르면 체크훅입니다.</p><p>A를 누르고 스틱을 좌우로 밀면 슬립, 위로 밀면 더킹, 대각선 위로 밀면 위빙, 뒤로 당기면 풀백입니다.</p>
   </div><div><h2>카메라</h2>
-  <p>주변을 비우고 얼굴부터 골반까지 혼자 화면에 들어오세요. 앞손만 턱 높이로 올려 잠시 멈춥니다. 공이 울리면 가볍게 허공에 잽과 훅을 뻗고 양손을 턱 옆에 모아 방어하세요. 굽힌 팔을 올리면 어퍼컷, 높은 곳에서 포물선으로 뻗으면 오버핸드입니다.</p><p>체중을 옮겨 이동하고 고개를 기울여 피하세요. 어깨와 골반을 함께 살짝 틀면 옆으로 돌며 시점이 바뀝니다. 정면 카메라에 등이 보이지 않게 하세요. 무릎이 보이면 앞발과 뒷발을 살짝 들어 전후 스텝을 밟을 수 있습니다.</p>
+  <p>주변을 비우고 얼굴과 어깨, 배, 양팔이 보이면 됩니다. 골반과 다리는 화면 밖에 있어도 됩니다. 앞손만 턱 높이로 올려 잠시 멈춥니다. 공이 울리면 가볍게 허공에 잽과 훅을 뻗고 양손을 턱 옆에 모아 방어하세요. 굽힌 팔을 올리면 어퍼컷, 높은 곳에서 포물선으로 뻗으면 오버핸드입니다.</p><p>체중을 옮겨 이동하고 고개를 기울여 피하세요. 양손을 몸 가까이에 두고 어깨를 살짝 틀어 유지하면 옆으로 돌며 시점이 바뀝니다. 정면 카메라에 등이 보이지 않게 하세요. 얼굴과 가슴을 함께 낮추면 숙입니다. 팔꿈치를 굽혀 몸 옆에서 양팔을 번갈아 가볍게 세 번 흔들면 게임에서 짧게 달립니다. 실제로 기기 쪽으로 뛰지 마세요.</p>
   </div></div>
   <p>왼쪽 위 버튼으로 시점과 전체화면을 바꿉니다. 키보드는 방향키로 이동, Q와 E로 회전, V로 시점, F로 전체화면을 조작합니다.</p>
   <button id="switch" hidden></button>
 </dialog>
-<script type="module" src="./ring.js?v=13af7a3d824b"></script>
+<script type="module" src="./ring.js?v=99a05751b6ad"></script>
 </html>
