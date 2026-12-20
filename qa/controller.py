@@ -15,7 +15,7 @@ with sync_playwright() as pw:
    window.attempts++
    throw new DOMException('Denied','NotAllowedError')
  }}})""")
- assert p.locator('#action').inner_text()=='플레이 하기'
+ assert p.locator('#action').inner_text()=='시작하기'
  assert p.locator('#help').inner_text()=='게임 방법'
  p.tap('#action')
  assert not p.locator('#help').is_visible()
