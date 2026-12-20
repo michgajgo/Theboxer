@@ -4,8 +4,8 @@ export async function detector(worker=false){
   const files=await FilesetResolver.forVisionTasks(new URL(typeof TRIAL!=='undefined'&&TRIAL?'../pose':'./pose',location.href).href)
   const make=numPoses=>PoseLandmarker.createFromOptions(files,{
     baseOptions:{modelAssetPath:new URL(typeof TRIAL!=='undefined'&&TRIAL?'../pose/lite.task':'./pose/lite.task',location.href).href,delegate:'CPU'},
-    runningMode:'VIDEO',numPoses,minPoseDetectionConfidence:.56,
-    minPosePresenceConfidence:.55,minTrackingConfidence:.55,outputSegmentationMasks:false
+    runningMode:'VIDEO',numPoses,minPoseDetectionConfidence:.44,
+    minPosePresenceConfidence:.45,minTrackingConfidence:.45,outputSegmentationMasks:false
   })
   const scan=await make(2)
   // Multiple-pose mode requires a fresh full-frame search on every frame.

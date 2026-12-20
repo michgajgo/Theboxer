@@ -34,17 +34,18 @@ export class Tracker{
   reject(hint){this.reset();return {hint}}
   read(poses,t,aspect=4/3){
     if(poses.length!==1)return this.reject(poses.length?'한 명만 화면 안에':'화면 중앙에 서세요')
-    const {p,w}=poses[0]
-    if(![0,11,12].every(i=>valid(p[i]))||!w||![11,12].every(j=>Number.isFinite(w[j]?.z)))return this.reject('얼굴과 양쪽 어깨가 보이게')
+    const {p,w=[]}=poses[0]
+    const visible=i=>p[i]&&Number.isFinite(p[i].x+p[i].y)&&(p[i].visibility??1)>.32&&p[i].x>=0&&p[i].x<=1&&p[i].y>=0&&p[i].y<=1
+    const depth=[11,12].every(j=>w[j]&&Number.isFinite(w[j].x+w[j].y+w[j].z))
+    if(![0,11,12].every(visible))return this.reject('얼굴과 양쪽 어깨가 보이게')
     const x=avg(p[11].x,p[12].x),y=avg(p[11].y,p[12].y)
     if(t-this.last>340)this.reset()
     // Keep the same ruler when hips cross the lower edge of the image.
     const visibleHip=[23,24].every(i=>valid(p[i]))
     const span=Math.abs(p[11].x-p[12].x)*aspect
-    const shoulder=(w[12].z-w[11].z)/Math.max(.22,dist(w[11],w[12]))
+    const shoulder=depth?(w[12].z-w[11].z)/Math.max(.22,dist(w[11],w[12])):0
     const width=span/Math.sqrt(1-Math.min(.47,shoulder*shoulder))
-    if(p[0].y<.025||y>.795||span/aspect>.89)return this.reject('얼굴과 양팔이 보이게')
-    if(span<.095||y-p[0].y<.043)return this.reject('조금 더 가까이')
+    if(span<.055||y-p[0].y<.012)return this.reject('조금 더 가까이')
     const torso=visibleHip?avg(p[23].y,p[24].y)-y:0
     const cropped=this.base?.cropped??this.stable[0]?.cropped??(torso<.14)
     const ruler=this.base??this.stable[0]
@@ -70,15 +71,14 @@ export class Tracker{
       ?(w[24].z-w[23].z)/Math.max(.16,dist(w[23],w[24])):0
     const head=p[0].y,axes=faceAxes(p,aspect)
     if(!this.base){
-      if(!arms.every(Boolean))return this.reject('양손이 보이게')
-      const delta=arms[0].up-arms[1].up,lead=this.lastLead||(delta>0?1:-1)
-      if(!this.lastLead&&(Math.abs(delta)<.17||Math.max(...arms.map(a=>a.up))<-.05||Math.max(...arms.map(a=>a.up))>.72))
-        return this.reject('앞손만 턱 높이로')
-      if(this.lastLead&&arms.some(a=>a.bend>.9&&a.depth>.57))return this.reject('양손을 몸 가까이')
+      // A raised hand may indicate stance but is never an entry requirement.
+      const delta=arms.every(Boolean)?arms[0].up-arms[1].up:0
+      const vote=Math.abs(delta)>.16&&Math.max(arms[0].up,arms[1].up)>-.06?Math.sign(delta):0
       const a=this.stable[0]
-      if(a&&(Math.abs(a.x-x)>.04||Math.abs(size-a.size)>.065||Math.abs(y-a.y)>.05||Math.abs(head-a.head)>.055||lead!==a.lead))this.stable=[]
-      this.stable.push({x,width,cropped,size,lead,t,knees,face,head,shoulder,hips,y,axes})
-      if(this.stable.length<7||t-this.stable[0].t<620)return {hint:'잠시 그대로'}
+      if(a&&(Math.abs(a.x-x)>.14||Math.abs(y-a.y)>.14||Math.abs(head-a.head)>.12))this.stable=[]
+      this.stable.push({x,width,cropped,size,vote,t,knees,face,head,shoulder,hips,y,axes})
+      if(this.stable.length<3||t-this.stable[0].t<180)return {hint:'상반신 확인 중'}
+      const lead=this.lastLead||(this.stable.reduce((sum,f)=>sum+f.vote,0)<0?-1:1)
       const mean=k=>this.stable.reduce((v,s)=>v+s[k],0)/this.stable.length
       this.base={cropped,width:mean('width'),axes:baseline(this.stable),x:mean('x'),size:mean('size'),lead,face:mean('face'),head:mean('head'),
         shoulder:mean('shoulder'),hips:mean('hips'),y:mean('y'),knees:this.stable.every(a=>a.knees!=null)?mean('knees'):null};this.lastLead=lead
@@ -128,9 +128,6 @@ export class Tracker{
     input.label=input.duck>.4&&Math.abs(input.sway)>.38?'위빙':input.duck>.47?'더킹':input.pull>.46?'풀백':Math.abs(input.sway)>.53?'슬립':input.guard?'가드':Math.abs(input.side)+Math.abs(input.forward)>.18?'이동':'중립'
     if(arms.some(a=>!a)){
       this.beats=[];this.runUntil=0;this.history=[];input.orbit=0;this.turnSince=0;input.label='미확정'
-      if(!arms.some(Boolean)){
-        return this.reject('양손이 보이게')
-      }
       return {input}
     }
     // Alternating compact arm pumps. Neither an extension nor a high guard

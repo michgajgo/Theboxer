@@ -22,9 +22,6 @@ with sync_playwright() as pw:
  Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>cv.captureStream(24)}})
  }""",['data:image/jpeg;base64,'+base64.b64encode(open(args.image,'rb').read()).decode(),args.upper])
  p.click('#action');p.click('#action')
- p.wait_for_function("document.querySelector('p').textContent.includes('앞손')")
- # The photo has no lead-hand gesture. Simulate a previously selected lead.
- p.evaluate("testCamera.tracker.lastLead=1")
  p.wait_for_function("window.matchEngine && matchEngine.phase==='fight' && !matchEngine.paused",timeout=23000)
  p.evaluate("matchEngine.brain.decide=()=>({guard:true})")
  p.wait_for_function("metrics().cameraCallbackToSubmit.samples>=50",timeout=30000)

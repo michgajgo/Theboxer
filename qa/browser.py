@@ -57,8 +57,8 @@ with sync_playwright() as pw:
  assert not p.locator('#pad').is_visible()
  assert p.evaluate("calls.length===2&&calls.every(o=>o.audio===false&&o.video.facingMode.ideal==='user')")
  if image:
-  p.wait_for_function("document.querySelector('p').textContent.includes('앞손')",timeout=30000)
-  print('Actual MediaPipe inference reached stance guidance')
+  p.wait_for_function("document.querySelector('main').hidden && document.querySelector('#pad').hidden",timeout=30000)
+  print('Actual MediaPipe inference started without a stance gesture')
  else:
   p.wait_for_function("window.matchEngine && testCamera.stream && matchEngine.paused")
   p.wait_for_timeout(1100)
@@ -94,7 +94,7 @@ with sync_playwright() as pw:
  if not image:p.evaluate('window.raised=false')
  btn.click()
  if image:
-  p.wait_for_function("document.querySelector('p').textContent.includes('앞손')",timeout=30000)
+  p.wait_for_function("document.querySelector('main').hidden && document.querySelector('#pad').hidden",timeout=30000)
  else:
   p.wait_for_function('!matchEngine.paused')
   p.evaluate('matchEngine.remaining=.18;matchEngine.config.rounds=1')

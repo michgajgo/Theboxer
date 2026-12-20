@@ -125,13 +125,13 @@ test('weight shift and knee lift map to local movement without mirroring detecti
  assert.ok(tr.read(pose(-.05,-.08),1200).input.forward<-.3)
  assert.ok(tr.read(pose(-.05),1250).input.side<0)
 })
-test('uncertain arms never add an event; losing both pauses recognition',()=>{
+test('uncertain arms never add an event; losing both wrists preserves body tracking',()=>{
  const t=prep(),f=frame()
  f[0].p[15].visibility=.13
  assert.equal(t.read(f,1100).input.attack,null)
  f[0].p[16].visibility=.15
- assert.ok(t.read(f,1150).hint)
- assert.equal(t.base,null)
+ assert.equal(t.read(f,1150).input.attack,null)
+ assert.ok(t.base)
 })
 test('guard on 640 x 428 video keeps both elbows visible',()=>{
  const tr=prep()
@@ -512,4 +512,17 @@ test('a visible miss creates a delayed counter opportunity only once',()=>{
  assert.equal(r.lastMiss,33)
  assert.deepEqual(actions.map(x=>x.attack.kind),['cross'])
  assert.ok(!r.maneuver&&r.counter<=0)
+})
+test('face and shoulders alone qualify without arm, hip or world coordinates',()=>{
+ const tr=new Tracker(),p=[]
+ for(const [j,x,y] of [[0,.5,.4],[11,.8,.81],[12,.2,.81]])p[j]={x,y,visibility:.49}
+ for(const t of [0,90])assert.ok(!tr.read([{p}],t).input)
+ const i=tr.read([{p}],180).input
+ assert.equal(i.lead,1);assert.equal(i.attack,null)
+ assert.ok(!tr.read([],220).input)
+})
+test('equal height hands calibrate normally',()=>{
+ const tr=new Tracker()
+ for(let t=0;t<=300;t+=60)tr.read(frame(1,1,'guard'),t)
+ assert.equal(tr.base.lead,1)
 })
