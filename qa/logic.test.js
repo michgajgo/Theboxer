@@ -138,3 +138,18 @@ test('guard on 640 x 428 video keeps both elbows visible',()=>{
  const g=tr.read(frame(1,1,'guard'),1100,640/428).input
  assert.ok(g.guard&&!g.attack)
 })
+
+import {stickAxes} from '../src/pad.js'
+test('joystick direction, center dead zone and clamped diagonals',()=>{
+  const a=stickAxes(-1,-1)
+  close(Math.hypot(a.side,a.forward),1)
+  close(stickAxes(.07,.08).forward,0)
+  close(stickAxes(0,-1).forward,1)
+  close(stickAxes(0,3).forward,-1)
+  for(const dir of [-1,1]){
+    const m=game()
+    m.accept({...idle(),...stickAxes(dir,0)})
+    m.tick(.1)
+    assert.ok(dir*m.f[0].pos.x>0)
+  }
+})

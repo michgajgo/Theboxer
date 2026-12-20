@@ -59,7 +59,14 @@ export class Camera {
       track.onended=()=>{if(id===this.serial)this.error('카메라 연결이 끊겼습니다')}
       track.onmute=()=>{if(id===this.serial)this.pause()}
       v.srcObject=stream;v.muted=true
-      await v.play()
+      // A camera can be granted yet never produce a playable video stream.
+      let timer
+      try{
+        await Promise.race([v.play(),new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(Error('No video playback')),8000)
+        })])
+      }finally{clearTimeout(timer)}
+      if(id!==this.serial)return
       await this.model()
       if(id!==this.serial)return
       this.lastFrame=this.lastSample=performance.now()
@@ -82,7 +89,7 @@ export class Camera {
       },100)
       pump()
     }catch(e){
-      if(id===this.serial)this.error(e.name==='NotAllowedError'?'Safari에서 카메라를 허용하세요':this.stream?'카메라 또는 인식 모델을 시작할 수 없습니다':'전면 카메라를 확인하세요')
+      if(id===this.serial)this.error(e.name==='NotAllowedError'?'카메라 권한이 허용되지 않았습니다':this.stream?'카메라 또는 인식 모델을 시작할 수 없습니다':'전면 카메라를 확인하세요')
     }
   }
   async capture(t){

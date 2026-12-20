@@ -1,0 +1,73 @@
+"""Controller and camera-free match checks on the development build."""
+import argparse
+from playwright.sync_api import sync_playwright
+ap=argparse.ArgumentParser()
+ap.add_argument('--url',default='http://localhost:3000/lab/')
+ap.add_argument('--chromium-path')
+args=ap.parse_args()
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=args.chromium_path,args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+ p=b.new_page(viewport={'width':640,'height':360},has_touch=True,is_mobile=True)
+ errors=[]
+ p.on('pageerror',lambda e:errors.append(str(e)))
+ p.goto(args.url)
+ p.evaluate("""window.attempts=0;Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+   window.attempts++
+   throw new DOMException('Denied','NotAllowedError')
+ }}})""")
+ p.tap('#action')
+ p.tap('#touchStart')
+ p.locator('#stick').wait_for()
+ assert p.evaluate('attempts===0')
+ p.evaluate("""window.m=matchEngine;m.config.intro=.02;m.brain.decide=()=>({guard:true})
+   window.attacks=[];const old=m.accept.bind(m)
+   m.accept=i=>{if(i.attack)attacks.push([i.attack.kind,i.attack.hand]);old(i)};void 0""")
+ p.wait_for_function('m.phase==="fight"')
+ c=p.context.new_cdp_session(p)
+ def point(sel,n):
+  box=p.locator(sel).bounding_box()
+  return {'id':n,'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}
+ def touch(name,*points):
+  c.send('Input.dispatchTouchEvent',{'type':'touch'+name,'touchPoints':list(points)})
+ stick=point('#stick',1)
+ guard=point('#buttons [data-key=A]',2)
+ touch('Start',stick)
+ stick['y']-=35
+ touch('Move',stick)
+ touch('Start',stick,guard)
+ p.wait_for_function('m.input.forward>.6 && m.input.guard && m.f[0].guard>.4')
+ touch('Cancel')
+ p.wait_for_function('!m.input.guard && !m.input.forward && !document.querySelector("#pad .active")')
+ print('Multitouch and pointer cancellation passed')
+ for key in ['X','Y','Z','Z']:
+  p.wait_for_function('!m.f[0].swing && !m.f[0].cool')
+  touch('Start',point('#buttons [data-key='+key+']',3))
+  p.wait_for_function('!!m.f[0].swing')
+  p.wait_for_timeout(170)
+  touch('End')
+ assert p.evaluate('attacks')==[['jab',1],['cross',-1],['hook',1],['hook',-1]]
+ print('Single attack per press and alternating hooks passed')
+ p.tap('#help')
+ assert p.evaluate('m.paused && document.querySelector("#manual").open')
+ t=p.evaluate('m.remaining')
+ p.wait_for_timeout(350)
+ assert t==p.evaluate('m.remaining')
+ p.tap('#close')
+ p.wait_for_function('!m.paused')
+ p.evaluate("window.dispatchEvent(new Event('blur'))")
+ assert p.evaluate('m.paused')
+ p.tap('#stick')
+ p.wait_for_function('!m.paused')
+ p.tap('#help')
+ p.tap('#switch')
+ p.wait_for_function('attempts===1 && document.querySelector("#action").textContent==="다시 연결"')
+ assert p.evaluate('m.paused && !document.querySelector("#pad").hidden')
+ p.tap('#stick')
+ p.wait_for_function('!m.paused')
+ p.evaluate('m.config.rounds=1;m.remaining=.09')
+ p.wait_for_function('m.phase==="end" && document.querySelector("#pad").hidden')
+ p.locator('#action').wait_for()
+ assert p.locator('#action').inner_text()=='다시 플레이'
+ print('Help, blur, retry, resume, result and replay prompt passed')
+ assert not errors,errors
+ b.close()

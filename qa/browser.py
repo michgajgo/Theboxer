@@ -45,14 +45,16 @@ with sync_playwright() as pw:
      }
    }
  }''',image)
- btn=p.locator('button')
+ btn=p.locator('#action')
  assert btn.inner_text()=='플레이'
  btn.click()
  assert p.evaluate('calls.length')==0
  assert btn.inner_text()=='카메라 연결'
  btn.click()
  p.wait_for_function("document.querySelector('p').textContent.includes('허용')")
+ p.locator('#stick').wait_for()
  btn.click()
+ assert not p.locator('#pad').is_visible()
  assert p.evaluate("calls.length===2&&calls.every(o=>o.audio===false&&o.video.facingMode.ideal==='user')")
  if image:
   p.wait_for_function("document.querySelector('p').textContent.includes('앞손')",timeout=30000)
@@ -75,6 +77,7 @@ with sync_playwright() as pw:
   print('Calibration, intro, guard, tracking pause and background recovery passed')
  p.evaluate("stream.getTracks()[0].dispatchEvent(new Event('ended'))")
  assert btn.inner_text()=='다시 연결'
+ assert p.locator('#pad').is_visible()
  if not image:p.evaluate('window.raised=false')
  btn.click()
  if image:
