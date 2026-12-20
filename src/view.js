@@ -13,6 +13,10 @@ export function viewpoint(match,aspect){
     const cut=match.phase==='end'||match.phase==='rest'
     const eye=mid.clone().addScaledVector(right,Math.max(2.37,(d*.52+1.03)/aspect*2.5)).addScaledVector(axis,cut?0:-1.02)
     eye.y=1.47;mid.y=1.065
+    if(match.phase==='end'){
+      // Include the raised gloves and shoes even at wide tablet ratios.
+      eye.addScaledVector(right,.58);mid.y=1.135
+    }
     return {eye,at:mid,fov:48,shot:'ref'}
   }
   const angle=L.manual?Math.PI+L.yaw:a.yaw+L.yaw
@@ -83,7 +87,8 @@ export class Resolution {
     const target=this.highRefresh?120:60
     if(fps<target*.76){
       this.pixel=Math.max(.55,this.pixel*(fps<30?.76:.92))
-      if(fps<30&&this.pixel<.76)this.detail=0
+      // Shed the live crowd immediately on a slow GPU, including Retina displays.
+      if(fps<30)this.detail=0
     }else if(fps>=target*.92){
       this.stalls=0;this.detail=1
       this.maxPixels=Math.min(5650000,this.maxPixels*1.12)

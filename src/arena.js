@@ -27,6 +27,11 @@ void main(){
  vec3 n=normalize(vec3(.16*fabric+.052*weave.x,1.,detail*.22*height+.048*weave.y));
  vec3 h=normalize(ray+normalize(vec3(-.55,1.,-.48)));
  float sheen=pow(max(dot(n,h),.0),20./spread);
+ // Diffuse, broken reflections along the two overhead strip lights.
+ vec3 reflected=reflect(-ray,n);
+ vec2 slot=abs(vec2(abs(reflected.x)-.48,abs(reflected.z)-.46));
+ float gloss=1.-smoothstep(.0,.3*spread,max(slot.x-.24,slot.y-.053));
+ sheen+=gloss*max(0.,reflected.y)*(.57+.32*fabric)*detail;
  float cone=1.-smoothstep(.04,.55,length(tex-.5));
  float value=baked.r*(.485+.43*cone)*(.94+.46*fabric*detail+.052*weave.x*weave.y);
  vec3 result=vec3(.80,.885,.99)*value+sheen*vec3(.092,.104,.124)*(1.15-rough)*cone;

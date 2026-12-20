@@ -1,20 +1,29 @@
-// Fullscreen must be entered in a trusted input handler, including on iPadOS.
+// Repeated touches in iPadOS native fullscreen can trigger an OS anti-phishing
+// warning. Use only the visible browser viewport on that platform.
 export function display(getView){
   const tools=document.querySelector('#tools'),lens=document.querySelector('#lens')
   const full=document.querySelector('#fullscreen'),message=document.querySelector('#displayNote')
   const labels={shoulder:'어깨 너머',eyes:'1인칭',wide:'3인칭 전신'}
   const options=Object.keys(labels),zoom=document.querySelector('#zoom')
-  let i=0,notice
+  const inline=/iPad|iPhone|iPod/.test(navigator.userAgent)||
+    (navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform+' '+navigator.userAgent))
+  let i=0,notice,focus=false
   const isFull=()=>document.fullscreenElement||document.webkitFullscreenElement
   function sync(){
-    const active=!!isFull()
-    const label=active?'전체화면 종료':'전체화면'
+    const active=focus||!!isFull()
+    const label=inline?(active?'집중 모드 종료':'집중 모드'):(active?'전체화면 종료':'전체화면')
     full.setAttribute('aria-label',label);full.title=label
     full.setAttribute('aria-pressed',String(active))
     full.querySelector('path').setAttribute('d',active?'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6':'M9 3H3v6m18 0V3h-6M3 15v6h6m6 0h6v-6')
   }
   async function fullscreen(){
     const root=document.documentElement
+    if(inline){
+      focus=!focus
+      root.classList.toggle('focus',focus)
+      sync()
+      return
+    }
     try{
       if(isFull())await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
       else await (root.requestFullscreen||root.webkitRequestFullscreen).call(root)
@@ -46,6 +55,8 @@ export function display(getView){
   full.onclick=fullscreen;lens.onclick=cycle
   for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync)
   sync()
+  const tip=document.querySelector('#appleTip')
+  if(tip)tip.hidden=!inline
   document.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||tools.hidden||e.repeat||document.querySelector('dialog').open)return
     if(e.code==='KeyF')fullscreen()

@@ -9,6 +9,7 @@ ap.add_argument('--browser',default='chromium')
 ap.add_argument('--chromium-path')
 ap.add_argument('--image')
 ap.add_argument('--close',action='store_true',help='Simulate a close upper-body video crop')
+ap.add_argument('--stalled',action='store_true',help='Hide video counters and callbacks, leave play() pending')
 args=ap.parse_args()
 image='data:image/jpeg;base64,'+base64.b64encode(open(args.image,'rb').read()).decode() if args.image else None
 with sync_playwright() as pw:
@@ -20,13 +21,27 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
  p.goto(args.url)
- p.evaluate('''async ([src,close])=>{
+ if args.stalled:
+  p.evaluate("""()=>{
+    const v=document.querySelector('video'),play=v.play.bind(v)
+    v.play=()=>{play().catch(()=>{});return new Promise(()=>{})}
+    v.requestVideoFrameCallback=()=>1
+    v.cancelVideoFrameCallback=()=>{}
+    v.getVideoPlaybackQuality=()=>({totalVideoFrames:0})
+    Object.defineProperty(v,'webkitDecodedFrameCount',{value:0})
+    Object.defineProperty(v,'currentTime',{get:()=>performance.now()/1000})
+  }""")
+ p.evaluate('''async ([src,close,stalled])=>{
    window.calls=[]
    const cv=document.createElement('canvas'),c=cv.getContext('2d')
    cv.width=640;cv.height=428
    const im=new Image()
    if(src){im.src=src;await im.decode()}
-   window.go=()=>setInterval(()=>src&&close?c.drawImage(im,334,205,280,210,0,0,640,428):src?c.drawImage(im,0,0,640,428):c.fillRect(0,0,640,428),37);window.pump=go()
+   let counter=0
+   window.go=()=>setInterval(()=>{
+     src&&close?c.drawImage(im,334,205,280,210,0,0,640,428):src?c.drawImage(im,0,0,640,428):c.fillRect(0,0,640,428)
+     if(stalled){c.fillStyle='rgb('+(counter++*31%256)+',32,64)';c.fillRect(0,0,42,42)}
+   },37);window.pump=go()
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async opt=>{
     calls.push(opt)
     if(calls.length===1)throw new DOMException('Refused','NotAllowedError')
@@ -45,7 +60,7 @@ with sync_playwright() as pw:
        return tracked?[{p,w}]:[]
      }
    }
- }''',[image,args.close])
+ }''',[image,args.close,args.stalled])
  btn=p.locator('#action')
  assert btn.inner_text()=='시작하기'
  btn.click()

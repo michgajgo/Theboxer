@@ -40,25 +40,36 @@ export function grandstand(scene,model,terrace){
      shade=mix(vec3(.076,.26,.58),vec3(.64,.093,.064),side);
      shade*=.62+.27*step(.6,color.r)+.09*step(.25,fract((pt.x+pt.z)*12.));
    }else if(uv.x>0.){
-     float v=sin(phase*17.);
-     if(shade.r<shade.b)shade=mix(shade,shade.bgr,.73*step(.43,v));
-     float poolLight=pow(pool,4.);
-     shade+=vec3(.028,.036,.047)*poolLight;
-     float cheer=reaction*(.5+.5*v);
-     float wave=sin(clock*(1.57+uv.x)+phase);
-     float hand=1.-uv.y;
-     float clap=sin(phase+clock*(9.+4.*uv.x));
-     float pump=sin(phase*3.+clock*(4.+2.*uv.x));
-     if(abs(hand)>.5){
-       pt+=mat3(instanceMatrix)*vec3(sign(hand)*.062*pump,-.036*(1.-pump),.084*pump);
-     }else if(abs(hand)>.1){
-       pt+=mat3(instanceMatrix)*vec3(sign(hand)*(.029-.043*clap),.014*clap,.022*clap);
+     // Blender flips V on GLB export. Zero keeps feet, trousers and
+     // chair contacts fixed. Positive fractions follow waist, chest and head.
+     float key=1.-uv.y;
+     float level=abs(key);
+     float weight=min(1.,level*10.);
+     float seed=fract(phase*5.23815);
+     float v=2.*seed-1.;
+     float cheer=reaction*smoothstep(.06,.84,seed);
+     float wave=sin(clock*(1.24+uv.x)+phase);
+     float head=step(.125,level)*(1.-step(.16,level));
+     vec3 shift=vec3(.029*wave,.055*v+.012*wave+cheer*(.103+.036*wave),.037*v-.044*cheer)*weight;
+     if(head>.5){
+       float nod=sin(clock*(2.13+seed)+phase*3.);
+       shift+=vec3(.009*wave,.012*nod,-.013*nod);
+     }else if(level>.5){
+       // Raised fists change cadence after a hit. The off hand lags.
+       float pump=sin(phase*3.+sign(key)*.54+clock*(4.+2.*uv.x));
+       shift+=vec3(sign(key)*(.065*pump-.078*seed),-.052*(1.-pump),.107*pump);
+     }else if(level>.2&&level<.3){
+       float clap=sin(phase+clock*(9.+4.*uv.x));
+       shift+=vec3(sign(key)*(.024-.048*clap),.012*clap,.022*clap);
      }
-     pt.x+=.032*wave;
-     pt.y+=.123*v+.022*wave+cheer*(.16+.072*sin(phase+clock*7.));
-     pt.z+=.04*cos(phase*7.);
-     shade*=vec3(.81,.84,.96)*(.49+.37*pool+.15*v+cheer*.32);
-     shade+=rim*(.012+.053*pool*pool);
+     pt+=mat3(instanceMatrix)*shift;
+     // Warm skin in narrow pools of overhead light. Only clothing
+     // swaps colours between bays. Shadows retain the arena tint.
+     if(level<.12&&shade.r<shade.b)shade=mix(shade,shade.bgr,.78*step(.52,seed));
+     float hotspot=pool*pool;hotspot*=hotspot;
+     vec3 keyLight=mix(vec3(.48,.58,.78),vec3(.97,.86,.79),hotspot);
+     shade*=keyLight*(.47+.21*pool+.15*v+cheer*.20);
+     shade+=rim*(.005+.028*hotspot);
    }else if(color.r<.72) shade*=vec3(.52,.63,.77);
    float haze=smoothstep(6.,20.,length(pt.xz));
    radiance=mix(shade,vec3(.048,.064,.105),haze*.38);
@@ -79,6 +90,9 @@ export function grandstand(scene,model,terrace){
  }
  for(let i=0;i<16;i++){
    const rotation=new T.Matrix4().makeRotationY(i*Math.PI/8)
+   // Reverse selected bays in local space. The shader is double-sided
+   // and the bay bounds are symmetric about x=0.
+   if((0x69a5>>i)&1)rotation.scale(new T.Vector3(-1,1,1))
    bays.push({rotation,bounds:new T.Box3(new T.Vector3(-4.25,-1.2,4.3),new T.Vector3(4.25,10,21)).applyMatrix4(rotation)})
    for(const x of [-.27,-.09,.09,.27])lamp(rotation,x,2.70,13.8,1.25,0)
    for(const [r,h] of [[5.4,6.05],[11.9,6.8],[19.9,8.82]]){

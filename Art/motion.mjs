@@ -20,8 +20,14 @@ for(let clip of ['Guard','Breath','Rush','BackRun','ShuffleL','ShuffleR','Jab','
    if(clip==='Pullback')a.pull=wave**2
    if(clip==='Recoil')a.hurt=wave**4
    if(clip==='Down')a.fall=clamp(4*wave)
-   a.pos.z=({Advance:1,Retreat:-1}[clip]||0)*.57*h
-   a.pos.x=({SideL:1,SideR:-1}[clip]||0)*.42*h
+   if(['Advance','Retreat','SideL','SideR'].includes(clip)){
+     const forward=clip==='Advance'?1:clip==='Retreat'?-1:0
+     const side=clip==='SideL'?1:clip==='SideR'?-1:0
+     a.walk=wave;a.forward=wave*forward
+     const distance=dur*(1-Math.cos(h*Math.PI))/Math.PI
+     a.velocity.set(side*wave*.77,0,forward*wave*.88)
+     a.pos.set(side*distance*.77,0,forward*distance*.88)
+   }
    if(['BackRun','ShuffleL','ShuffleR'].includes(clip)){
      const side=clip==='ShuffleL'?1:clip==='ShuffleR'?-1:0
      a.run=a.walk=wave;a.forward=side?0:-wave

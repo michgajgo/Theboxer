@@ -48,7 +48,7 @@ function resume(){
 }
 function sample(data,t){
   if(mode!=='camera'||manual.open||document.hidden||view?.done)return
-  if(!ready){screen(data.hint||'경기 준비 중','','guide');return}
+  if(!ready&&!data.pending){screen(data.input?'경기 준비 중':data.hint||'카메라 준비 중','','guide');return}
   if(data.pending){freeze();screen(data.hint,'다시 연결','guide');return}
   if(!data.input){
     if(live&&data.stalled)view.reduce?.()
@@ -104,7 +104,7 @@ async function start(){
 function useCamera(){
   unlock();freeze();pad.show(false)
   mode='camera';waiting=false;untrackedSince=0
-  screen('카메라 연결 중')
+  screen('카메라 연결 중','','guide')
   cam.connect()
   ensureGame()
 }

@@ -1,3 +1,4 @@
+import {droplets} from './droplets.js'
 import {grandstand} from './bowl.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -24,7 +25,7 @@ export async function webRenderer(canvas){
     }))
   ])
   const bowl=grandstand(scene,models[4],maps.Terrace)
-  const venue=arena(scene,models[3],maps)
+  const venue=arena(scene,models[3],maps),splash=droplets(scene)
   const athletes=models.slice(0,3).map((model,i)=>fighter(model,maps.Grain,i===2))
   athletes.forEach(a=>scene.add(a.mesh))
   const gaze=v(),eye=v()
@@ -48,7 +49,7 @@ export async function webRenderer(canvas){
       priorDetail=detail
     }
     const target=viewpoint(m,aspect)
-    venue(m,detail)
+    venue(m,detail);splash(m,detail)
     for(let i=0;i<3;i++)athletes[i].apply(m.poses[i],m.f[i],detail,i===0&&target.shot==='eyes')
     const snap=!shot||shot!==target.shot||target.shot==='eyes'
     const a=snap?1:1-Math.exp(-Math.min(.18,m.delta)*(shot==='ref'?9:29))

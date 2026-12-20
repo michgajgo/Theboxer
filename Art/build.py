@@ -142,6 +142,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
  mesh=Mesh();arma=skeleton(name+'Rig')
  skin=name+'Skin';top=name+'Top';pants=name+'Trunks';leather=name+'Glove';belt=name+'Belt';lip=name+'Lip'
  ins(skin,col,.49);ins(top,kit if ref else ('a21b21' if name=='North' else '12499a'),.53);ins(pants,'11141c' if ref else ('181b24' if name=='North' else '101d2e'),.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
+ ins('Crop','171418',.78);ins('Sweep','30201b',.72)
  ins('SportCollar','121a21',.67);ins('Silver','707681',.34)
  trans={}
  for prefix,k,s in [('l-','Left',1),('r-','Right',-1)]:
@@ -150,6 +151,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
    trans[k+part]=(o,ray.rotation_difference(Vector(axis)),Vector(root))
   trans[k+'Hand']=trans[k+'LowerArm']
   trans[k+'Foot']=(joint(prefix+'ankle'),Quaternion(),Vector((s*.116,.079,0)))
+ jointEye=joint('l-eye')
  ids={};xyz={}
  for i in idx:
   raw=Vector(v[i]);p=Vector((0,0,0));ws=weights[i] or {'Hips':1}
@@ -166,7 +168,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
     # Round the shoulder cap and separate the triceps from the flexor.
     cap=math.exp(-((abs(p.x)-.257)/.058)**2)
     forearm=math.exp(-((abs(p.x)-.565)/.103)**2)
-    scale+=.09*cap+.11*forearm+.034*sin(3*radial+.8)*math.exp(-((abs(p.x)-.38)/.11)**2)
+    scale+=(.157 if name=='South' else .089)*cap+(.14 if name=='South' else .083)*forearm+.034*sin(3*radial+.8)*math.exp(-((abs(p.x)-.38)/.11)**2)
    p.y=1.475+(p.y-1.475)*scale;p.z=.015+(p.z-.015)*scale
    t=min(1,max(0,(abs(p.x)-.449)/.137))
    if .411<abs(p.x)<.642:
@@ -179,7 +181,14 @@ def body(name,blend,col,kit,glove,band,ref=False):
    def bell(cx,cy,sx,sy):return math.exp(-((x-cx)/sx)**2-((h-cy)/sy)**2)
    lat=bell(.124,1.36,.095,.131)
    waist=bell(.1,1.14,.14,.142)
-   p.x*=1+.133*lat+.065*waist
+   # Separate the builds without changing the common joint positions.
+   power=1 if name=='South' else -.7
+   p.x*=1+.133*lat+.065*waist+.039*power*bell(.19,1.435,.078,.108)
+   p.z*=1+.05*power*bell(.135,1.371,.15,.093)
+   if p.z<0:
+    p.z-=.009*bell(.145,1.354,.059,.081)+.006*bell(.087,1.49,.046,.071)
+   else:
+    p.z+=.006*bell(.122,1.271,.036,.097)-.004*bell(.009,1.38,.014,.081)
    p.z*=1+.083*waist+.072*lat
    if p.z>0:
     volume=.018*bell(.09,1.386,.078,.057)-.005*bell(.096,1.319,.074,.019)
@@ -213,24 +222,43 @@ def body(name,blend,col,kit,glove,band,ref=False):
     p.x*=1+.032*cheek-.015*cheekcut
    if p.y>1.78:
     crown=min(1,(p.y-1.78)/.07)**2
-    p.y+=crown*(.011+.0017*cos(201*p.x+87*p.z) if name=='South' else .006)
+    p.y+=crown*(.002 if name=='South' else .004)
   if p.y>1.61:
    # Character-specific skull, chin and nasal bridge. Keep eye sockets in place.
    jaw=math.exp(-((p.y-1.666)/.042)**2)
    nose=math.exp(-(p.x/.018)**2-((p.y-1.71)/.035)**2)*min(1,max(0,(p.z-.116)/.032))
    if name=='South':
-    p.z+=.007*nose+.009*jaw*min(1,max(0,p.z/.112))
+    p.z+=.004*nose+.009*jaw*min(1,max(0,p.z/.112))
     p.x*=1+.115*jaw
     crown=max(0,(p.y-1.775)/.075)
-    p.y+=crown*(.006+.003*sin(111*p.x+23*p.z)+.012*sin(p.z*23))
-    p.x+=.009*crown;p.z+=.006*crown
+    p.y+=crown*(-.011+.002*sin(111*p.x+23*p.z)+.003*sin(p.z*23))
+    p.x+=.003*crown;p.z+=.003*crown
    elif ref:
-    p.x*=1+.19*jaw+.045*math.exp(-((p.y-1.8)/.04)**2)
+    p.x*=1+.05*jaw+.03*math.exp(-((p.y-1.8)/.04)**2)
     p.z+=.003*nose
    else:
     p.x*=1-.084*jaw
     p.y-=.006*jaw
     p.z-=.004*nose
+  if p.y>1.605 and p.z>.083:
+   # Landmark-relative sculpting keeps the orbital opening of each base.
+   x=abs(p.x);h=p.y
+   def facial(a,b,c,d):return math.exp(-((x-a)/c)**2-((h-b)/d)**2)
+   # Widen the lid aperture around its own centre, keeping the orbital rim.
+   centre=jointEye.y-(.0021 if ref else .0028)
+   p.y+=(h-centre)*.34*facial(jointEye.x,centre,.018,.008)
+   if name=='South':
+    p.z+=.004*facial(.023,1.748,.025,.01)+.006*facial(.014,1.632,.028,.014)
+    p.z-=.003*facial(.045,1.672,.011,.024)
+    p.y-=.002*facial(.012,1.645,.043,.012)
+   elif name=='North':
+    p.x*=1+.09*facial(.013,1.695,.012,.013)+.061*facial(.067,1.702,.017,.018)
+    p.z+=.004*facial(.056,1.711,.019,.019)-.003*facial(.056,1.671,.027,.022)
+    p.z+=.005*facial(.007,1.623,.03,.019)
+   else:
+    p.z+=.003*facial(.032,1.714,.023,.008)-.002*facial(.036,1.706,.023,.005)
+    p.z+=.005*facial(.048,1.67,.03,.025)
+    p.z-=.0025*facial(.021+.25*(1.687-h),1.673,.005,.017)
   if ref:
    h=p.y;x=abs(p.x)
    # A roomy cotton polo. Ease the abdomen out to an elliptical envelope,
@@ -255,7 +283,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
   if p.y<.14:p.y=max(.025,p.y)
   if p.y<.38 and not ref:p.x*=1.02
   xyz[i]=p;ids[i]=mesh.point(p,ws)
- eyes=joint('l-eye')
+ eyes=jointEye
  for f,uvs in faces:
   c=sum((xyz[i] for i in f),Vector())/len(f);x,y,z=abs(c.x),c.y,c.z
   mat=skin
@@ -270,13 +298,39 @@ def body(name,blend,col,kit,glove,band,ref=False):
   if abs(y-1.658)<.007 and x<.027 and z>.148:mat=lip
   if ref and .15<=y<=1.06:mat=pants
   mesh.face([ids[i] for i in f],mat,uvs)
+ # Project eyebrows onto the sculpted brow ridge. Absolute depth would
+ # leave the outer third suspended above a receding temple.
+ skinTree=BVHTree.FromPolygons(mesh.v,mesh.f)
+ def surfaceDepth(x,y):
+  q=skinTree.ray_cast((x,-.36,y),(0,1,0))[0]
+  return -q.y
  for s,side in [(1,'Left'),(-1,'Right')]:
-  x=s*eyes.x;h=eyes.y;z=eyes.z
-  mesh.ell((x,h,z+.003),(.014,.008,.017),'Eye','Head')
-  mesh.ell((x,h,z+.022),(.0067,.0057,.003),'Iris','Head')
-  mesh.ell((x,h,z+.024),(.0043,.004,.0013),'Pupil','Head',12,8)
-  mesh.ell((x-.001,h+.002,z+.025),(.001,.0012,.0006),'Pin','Head',8,6)
-  mesh.ell((x,h+(.017 if ref else .014),z+.024),(.023,.0036,.006),'Brow','Head',16,8,.83,(.09 if ref else .153)*s)
+  # The socket opening is below the MakeHuman eye-joint pivot. One
+  # continuous convex surface carries sclera, limbal ring, iris and pupil.
+  x=s*eyes.x;h=eyes.y-(.0021 if ref else .0028)
+  z=surfaceDepth(x,h-.006)-.0011
+  def cornea(dx,dy):
+   return z-.127*s*dx-(dx*dx*.63+dy*dy)*37
+  center=mesh.point((x,h,z),'Head')
+  last=[];n=24
+  for radius,paint in [(.00285,'Pupil'),(.00522,'Iris'),(.00574,'Pupil'),(.008,'Eye'),(.012,'Eye'),(.016,'Eye'),(.019,'Eye')]:
+   ring=[]
+   for k in range(n):
+    dx=radius*cos(2*pi*k/n);dy=-radius*sin(2*pi*k/n)
+    ring.append(mesh.point((x+dx,h+dy,cornea(dx,dy)),'Head'))
+   for k in range(n):
+    l=(k+1)%n
+    mesh.face([last[k],last[l],ring[l],ring[k]] if last else [center,ring[l],ring[k]],paint)
+   last=ring
+  mesh.ell((x-.0016,h+.0013,cornea(-.0016,.0013)+.00018),(.00058,.00053,.00024),'Pin','Head',8,6)
+  def brow(u,t):
+   u=u if s>0 else 1-u
+   taper=(.24+.76*sin(pi*u)**.57)*(1.18-.63*u)
+   a=s*(.011+u*.046)
+   b=h+(.018 if ref else .0136)+(.003 if ref else .005)*u+.004*sin(pi*u)-.004*u**5
+   b+=(t-.5)*(.0063 if ref else .0071)*taper+.00038*sin(51*u+4*t)
+   return (a,b,surfaceDepth(a,b)+.00032+.0008*sin(pi*t)*taper)
+  mesh.surface(brow,'Brow','Head',28,3)
   foot=side+'Foot';hand=side+'Hand';leg=side+'UpperLeg'
   mesh.ell((s*.116,.069,.061),(.055,.047,.129),'Boot',foot,24,12,.76)
   mesh.ell((s*.116,.023,.059),(.058,.018,.134),'Sole',foot,24,12,.61)
@@ -354,6 +408,27 @@ def body(name,blend,col,kit,glove,band,ref=False):
     geo=set(cloth)
     for f in cloth:geo.update(f.verts);geo.update(f.edges)
     bmesh.ops.bisect_plane(bm,geom=list(geo),plane_co=start,plane_no=normal,dist=.00001)
+ if not ref:
+  # Refine just the crown. Connected swept ridges and curls deform with
+  # the skull and leave a smooth transition into the short sides.
+  crown=[e for e in bm.edges if min(v.co.z for v in e.verts)>1.786]
+  bmesh.ops.subdivide_edges(bm,edges=crown,cuts=3,use_grid_fill=True)
+  south=name=='South'
+  obj.data.materials.append(bpy.data.materials['Sweep' if south else 'Crop'])
+  for vtx in bm.verts:
+   co=vtx.co
+   if co.z<=1.797:continue
+   x,y,z=co.x,co.z,-co.y
+   fade=min(1,(y-1.797)/.026)
+   if south:
+    ridge=cos(390*x+97*z+540*z*z)
+    lift=.009+.0031*ridge+.003*sin(z*15)+.0017*cos(212*x-72*z)
+    co.x+=fade*.004;co.y+=fade*.002
+   else:
+    ridge=sin(371*x+239*y)*cos(413*z-126*y)
+    lift=.007+.0037*ridge+.0018*cos(409*x-177*z)
+    co.x+=fade*x*.055;co.y+=fade*co.y*.04
+   co.z+=fade*lift
  names=[m.name for m in obj.data.materials]
  for face in bm.faces:
   c=face.calc_center_median();x,y,z=abs(c.x),c.z,-c.y
@@ -373,6 +448,8 @@ def body(name,blend,col,kit,glove,band,ref=False):
     face.material_index=names.index(fabric)
   if mat in (skin,'Hair') and y>1.758 and z>.092:
    face.material_index=names.index('Hair' if y>1.793 else skin)
+  if not ref and y>1.808 and mat in (skin,'Hair'):
+   face.material_index=len(names)-1
  bm.to_mesh(obj.data);bm.free();obj.data.update()
  select(obj);bpy.ops.object.vertex_group_limit_total(limit=4);bpy.ops.object.vertex_group_normalize_all(lock_active=False)
  bake_occlusion(obj)

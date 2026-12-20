@@ -95,75 +95,137 @@ def assemble(export,V,material,scene):
   x=(j-1.5)*.18
   box(x,2.715,14,.158,.125,.29,steel)
   box(x,2.70,13.84,.115,.081,.02,tint('d7e6fc'))
- # A spectator is a contiguous colour mesh with a shared, seat-specific motion key.
+ # Seat distribution and the detail RNG are separate so detail changes
+ # never reshuffle the audience. Lower rows receive the most geometry.
  count=0
+ detail=random.Random(273)
  def fan(a,y,r,row):
   nonlocal tag,count
   x,_,z=polar(a,y,r);count+=1
   tag=.015+rand()*.94
-  gain=(.52+rand()*.52)*(1 if row<8 else .62)
-  skin=times(tint(choice(['ad8269','885c40','b7896d','cca283','a17d71','d19778','6b4a36'])),gain)
-  hair=times(tint(choice(['171417','362423','17181d','131621','57402b','0f1015'])),gain)
-  shirt=times(tint(choice(['48618a','556271','26323b','926161','263141','aba9ab','36232e','485054','4d3d3f','181d26','192233','9398a4'])),gain)
+  gain=(.56+rand()*.44)*(1 if row<8 else .73)
+  skin=times(tint(choice(['ad7962','724632','ae775d','dda486','a5746b','d79678','63412c'])),gain)
+  hair=times(tint(choice(['181419','342421','29282d','131621','79523b','100d13'])),gain)
+  shirt=times(tint(choice(['355593','456376','223039','a64038','1a252e','a5a2a0','45292d','3a5150','773e41','161b22','1a2032','858e9b'])),gain)
   st=rand()<.085
-  height=y+1.14+rand()*.17+(.32 if st else 0)
-  w=.16+rand()*.06
-  lean=(rand()-.5)*.128
-  def profile(rows,c,n=7):
+  height=y+1.19+rand()*.163+(.39 if st else 0)
+  w=.16+rand()*.057
+  lean=(rand()-.5)*.135
+  style=rand()
+  cheer=st or rand()<.175
+  clap=not cheer and rand()<.52
+  close=row<7
+  n=8 if close else 5
+  pan=detail.uniform(-.28,.28)-a
+  pitch=detail.uniform(-.10,.09)+min(.29,(height-1.65)/r)
+  frame=detail.uniform(.91,1.06)
+  beard=style<.54 and detail.random()<.39
+  long=style>.72
+  forward=detail.uniform(.007,.082)
+  sleeves=detail.choice([0,0,1,2])
+  def profile(rows,n):
    k=len(verts)
-   for j,(h,rx,rz,d,g) in enumerate(rows):
+   for j,(h,rx,rz,d,c,g,key) in enumerate(rows):
     for i in range(n):
      t=2*pi*i/n
-     # Local side key, overhead fill, dark eyes and shadowed chin.
-     b=(.71+.23*cos(t)+.22*sin(t)+.18*max(0,-cos(t))) * g
-     vertex((x+rx*sin(t)+lean*min(1,max(0,(h+.76)*2)),height+h,z-rz*cos(t)+d),times(c,b))
+     depth=cos(t);lateral=sin(t)
+     # Baked side key and occlusion under jaw, hair, brow and arms.
+     b=(.58+.26*depth+.24*lateral+.13*max(0,-depth))*g
+     xx=rx*lateral;zz=-rz*depth
+     yy=h
+     if key==.14:
+      yy+=zz*pitch
+      xx,zz=xx*cos(pan)+zz*sin(pan),zz*cos(pan)-xx*sin(pan)
+      xx*=frame
+     bend=min(1,max(0,(h+.78)*2))
+     vertex((x+xx+lean*bend,height+yy,z+zz+d-forward*bend),times(c,b))
+     motion[-1]=key
      if j:
       l=k+(j-1)*n+i;m=k+(j-1)*n+(i+1)%n
       faces.append((l,l+n,m+n,m))
-  if row<7:
-   # Visible chair backs on the lower deck. Leave an aisle at the centre.
+  if close:
    tag0=tag;tag=0
-   box(x,y+.555,z+.19,.437,.55,.066,times(steel,.36))
+   box(x,y+.605,z+.166,.434,.47,.075,times(steel,.33))
+   box(x,y+.392,z-.033,.427,.059,.419,times(steel,.25))
    tag=tag0
-  profile([(-.88,.158,.14,.08,.43),(-.49,w,.139,0,.78),(-.304,w,.1,-.012,1.24),(-.24,.061,.049,-.05,1)],shirt)
-  profile([(-.293,.061,.071,-.04,.54),(-.228,.056,.058,-.065,.64),(-.205,.066,.093,-.109,.86),(-.156,.092,.109,-.099,1.15),(-.122,.096,.108,-.093,.69),(-.06,.092,.102,-.09,1.25)],skin)
-  style=rand()
-  profile([(-.089,.1,.11,-.094,.86),(-.032,.098,.091,-.092,1.19),(.012+.042*style,.015,.012,-.092,1.63)],hair)
-  if style<.2:box(x+lean,height-.074,z-.194,.18,.021,.128,hair)
-  elif style>.69:bar((x+lean,height-.08,z-.042),(x+lean,height-.323,z+.023),.092,hair,.119)
-  if row<8:
-   for side in [-1,1]:
-    box(x+lean+side*.039,height-.122,z-.192,.042,.015,.018,times(hair,.46))
-   bar((x+lean,height-.113,z-.186),(x+lean,height-.151,z-.213),.011,skin,.021,4)
-   box(x+lean,height-.176,z-.202,.047,.022 if st else .008,.013,times(skin,.32))
-  cheer=st or rand()<.175
-  clap=not cheer and rand()<.52
+  torso=[(y+(.89 if st else .415)-height,.15,.135,.023,shirt,.37,0),
+         (-.52,w*.91,.13,0,shirt,.77,.05),
+         (-.337,w,.118,-.009,shirt,1.09,.10),
+         (-.286,w*.82,.089,-.02,shirt,1.37,.10),
+         (-.245,.066,.061,-.036,shirt,.73,.10)]
+  profile(torso if close else [torso[i] for i in [0,2,4]],n)
+  # Avoid pointed crowns. Stagger jaw width, cap, hairline, beard and neck.
+  head=[(-.272,.062,.06,-.041,skin,.56,.10),
+        (-.215,.057,.068,-.075,skin,.61,.14),
+        (-.199,.063,.095,-.101,hair if beard else skin,.68,.14),
+        (-.15,.091,.104,-.097,skin,1.18,.14),
+        (-.127,.097,.108,-.095,skin,.63,.14),
+        (-.086,.094,.106,-.093,skin,1.28,.14)]
+  profile(head if close else [head[i] for i in [0,2,3,5]],n)
+  tone=shirt if style<.16 else skin if .4<style<.46 else hair
+  size=1.12 if long else 1.025
+  profile([(-.089,.096*size,.109,-.091,tone,.76,.14),
+           (-.031,.09*size,.102,-.086,tone,1.27,.14),
+           (.006+.021*style,.05*size,.065,-.084,tone,1.49,.14),
+           (.018+.021*style,.002,.002,-.084,tone,1.56,.14)],n)
+  if close:
+   # Small accents follow the viewing angle instead of box-shaped eyes.
+   def facepoint(dx,h,d,c):
+    vertex((x+lean+frame*(dx*cos(pan)-d*sin(pan)),height+h-d*pitch,z-.096-forward-d*cos(pan)-dx*sin(pan)),c)
+    motion[-1]=.14
+   def accent(dx,h,width,thickness,depth,c):
+    k=len(verts)
+    for side,offset in [(-1,0),(0,1),(1,0),(0,-1)]:
+     facepoint(dx+side*width,h+offset*thickness,depth,c)
+    faces.append((k,k+1,k+2,k+3))
+   for side in [-1,1]:accent(side*.039,-.124,.022,.008,.106,times(hair,.36))
+   accent(0,-.173,.026,.014 if cheer else .006,.107,times(skin,.22))
+   k=len(verts)
+   for dx,h,d,g in [(-.016,-.151,.102,.73),(0,-.109,.104,1.08),(.016,-.151,.102,.47),(0,-.15,.127,1.31)]:
+    facepoint(dx,h,d,times(skin,g))
+   faces.extend([(k,k+1,k+3),(k+1,k+2,k+3)])
+   if style<.16:
+    k=len(verts)
+    for dx,d in [(-.091,.04),(-.064,.158),(.064,.158),(.091,.04)]:facepoint(dx,-.077,d,shirt)
+    faces.append((k,k+1,k+2,k+3))
+  if long:
+   profile([(-.305,.121,.069,-.006,hair,.61,.14),(-.125,.111,.083,-.041,hair,.98,.14),(-.045,.079,.08,-.069,hair,1.26,.14)],n)
   for side in [-1,1]:
    sx=x+side*w+lean
-   arm=(sx+side*.032,height-.56,z-.127)
-   end=(x+side*.113,height-.619+.09*rand(),z-.292)
+   elbow=(sx+side*.024,height-.557,z-.143-forward)
+   end=(x+side*.11,height-.653+.09*rand(),z-.313-forward)
    raised=cheer and rand()<.82
    if raised:
-    arm=(sx+side*.102,height-.088,z-.12)
-    end=(sx+side*.088,height+.177+rand()*.09,z-.182)
-   elif clap:end=(x+side*.057,height-.357,z-.35)
-   sleeve=(sx-side*.053,height-.333,z-.036)
-   mid=tuple((a+b)*.5 for a,b in zip(sleeve,arm))
-   bar(sleeve,mid,.087,shirt,.074)
-   bar(mid,arm,.068,skin,.048)
-   k=len(verts)
-   bar(arm,end,.052,skin,.032)
-   # UV.y encodes wrist motion. The elbow ring stays fixed, the hands follow
-   # the wrist. Sign selects left/right. Magnitude chooses clap or fist pump.
-   palm=(end[0],end[1]+(.069 if raised else .092),end[2]-.025)
-   bar(end,palm,.041,skin,.046)
-   bar(palm,(palm[0],palm[1]+.029,palm[2]),.046,skin,.011)
-   weight=side*(.75 if raised else .25 if clap else 0.)
-   for v in range(k+5,len(verts)):motion[v]=weight
+    elbow=(sx+side*.091,height-.098,z-.105-forward)
+    end=(sx+side*detail.uniform(-.081,.126),height+.135+rand()*.09,z-.17-forward)
+   elif clap:end=(x+lean+side*.067,height-.36,z-.36-forward)
+   shoulder=(sx-side*.042,height-.33,z-.024-forward)
+   mid=tuple((a+b)*.5 for a,b in zip(shoulder,elbow))
+   wrist=side*(.75 if raised else .25 if clap else .35)
+   palm=(end[0],end[1]+(.075 if raised else .084 if clap else .004),end[2]-(.018 if raised or clap else .076))
+   # A continuous tapered sleeve, elbow and hand, one ring per joint.
+   chain=[(shoulder,.08,shirt,.10),(mid,.069,shirt,.10),
+          (elbow,.052,shirt if sleeves else skin,.10),
+          (end,.034,shirt if sleeves==2 else skin,wrist),
+          (palm,.043,skin,wrist)]
+   if not close:del chain[1]
+   k=len(verts);sides=5 if close else 4
+   for j,(p,radius,c,key) in enumerate(chain):
+    axis=Vector(chain[min(j+1,len(chain)-1)][0])-Vector(chain[max(0,j-1)][0])
+    right=axis.cross(Vector((1,0,0))).normalized();up=axis.cross(right).normalized()
+    for i in range(sides):
+     t=i*2*pi/sides
+     norm=cos(t)*right+sin(t)*up
+     vertex(Vector(p)+radius*norm,times(c,.58+.29*norm.y-.22*norm.z))
+     motion[-1]=key
+     if j:
+      q=k+(j-1)*sides+i;l=k+(j-1)*sides+(i+1)%sides
+      faces.append((q,q+sides,l+sides,l))
+   faces.append(tuple(range(len(verts)-sides,len(verts))))
    if row<5 or st:
-    knee=(x+side*.128,y+.38,z-(.045 if st else .277))
-    bar((x+side*.098,height-.748,z+.045),knee,.1,dark,.074)
-    bar(knee,(knee[0],y+.024,knee[2]-.051),.069,dark,.046)
+    knee=(x+side*.121,y+.419,z-(.045 if st else .287))
+    bar((x+side*.095,y+(.89 if st else .46),z+.045),knee,.093,dark,.074,4)
+    bar(knee,(knee[0],y+.048,knee[2]-.051),.072,dark,.049,4)
   tag=0
  for row in range(14):
   upper=row>=8;i=row%8

@@ -1,3 +1,4 @@
+import {imprint} from './contactFX.js'
 import {turnTo,bearing,retreat,separate} from './footwork.js'
 import {actor,rig,refMotion,v,rot,clamp} from './rig.js'
 import {stats,cards,decision} from './score.js'
@@ -159,6 +160,7 @@ export class Match{
       this.emit(hit);return
     }
     const quality=(s.kind==='jab'?1:s.kind==='cross'?1.65:s.kind==='uppercut'?1.58:s.kind==='overhand'?1.72:s.kind==='check'?1.26:1.48)*(hit==='body'?.91:1)
+    if(hit==='head')imprint(this,i,s.hand,quality)
     const r=this.stats[i];r.clean+=quality
     if(f.forward>.05)r.pressure++
     if(f.pos.length()<def.pos.length()||def.swing)r.control++

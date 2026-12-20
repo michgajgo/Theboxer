@@ -82,7 +82,8 @@ void main(){
 }`
 const fragmentShader=`
 uniform sampler2D grain;
-uniform float detail,sweat,fill,eyes,bearded,bruise;
+uniform float detail,sweat,fill,eyes,bearded,flinch;
+uniform vec4 marks;
 varying vec4 surface;
 varying vec3 N,V,rest;
 varying vec2 coord;
@@ -138,7 +139,16 @@ void main(){
     float orbit=1.-smoothstep(.008,.029,length(vec2(x-.035,(rest.y-1.73)*1.45)));
     float cheekbone=1.-smoothstep(.008,.032,length(vec2(x-.053,(rest.y-1.706)*1.3)));
     base*=1.-.29*orbit-.13*cheekbone;
-    base=mix(base,base*vec3(.89,.43,.5),bruise*cheekbone);
+    float damage=(rest.x>0.?marks.x:marks.y)*smoothstep(.063,.117,rest.z);
+    base=mix(base,base*vec3(.74,.32,.41),damage*(cheekbone+.47*orbit));
+    if(damage>.48){
+      // A short, irregular abrasion and a small trace below the brow.
+      float nick=rest.y-1.746+.30*(x-.052)+.00075*sin(x*612.);
+      float trace=abs(x-.056+.093*nick+.0005*sin(385.*nick));
+      float edge=(1.-smoothstep(.001,.0026,abs(nick)))*(1.-smoothstep(.007,.013,abs(x-.053)));
+      float drip=(1.-smoothstep(.00025,.0016,trace))*smoothstep(-.034*damage,-.012*damage,nick)*step(nick,.0);
+      base=mix(base,vec3(.175,.009,.008),max(edge,.76*drip)*(.39+.55*damage));
+    }
     base*=1.-.3*(1.-smoothstep(.0,.004,abs(rest.y-1.659)))*(1.-smoothstep(.011,.026,x))*step(.128,rest.z);
   }
   float grainHeight=0.;
@@ -221,7 +231,16 @@ void main(){
       float ink=max(max(dial,ring),max(.82*cross,rose*(.6+.4*step(0.,sin(4.*a)))));
       base=mix(base,base*vec3(.064,.119,.16),ink*.91);
     }
-    wrap=.166;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
+    if(bearded>.9&&rest.x>.28&&rest.x<.437){
+      // Twin angular bands wrap around the upper arm, attached in bind space.
+      float u=atan(rest.z-.015,rest.y-1.475);
+      float zig=abs(fract(u*1.90986)-.5);
+      float h=abs(rest.x-.358+.009*sin(2.*u));
+      float ink=1.-smoothstep(.002,.004,min(abs(h-.038),abs(h-.047)));
+      ink=max(ink,(1.-smoothstep(.002,.005,abs(h-.049*zig-.004))));
+      base*=1.-.81*ink;
+    }
+    wrap=.154;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
     fuzz=.085;glint=vec3(1.,.91,.82);
     vec3 hair=south?vec3(.02,.011,.006):vec3(.009,.006,.004);
     if(official)hair=mix(vec3(.029,.023,.021),vec3(.177,.16,.146),smoothstep(.042,.091,abs(rest.x)));
@@ -231,7 +250,16 @@ void main(){
     shine*=1.-whiskers*.78;
     wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
   }else if(id>1.5&&id<2.5){
-    rough=.22+grainHeight*.24;shine=.39+.67*grainHeight;fuzz=.075;
+    rough=.27+grainHeight*.21;shine=.365+.54*grainHeight;fuzz=.042;
+    float transfer=rest.x>0.?marks.z:marks.w;
+    if(transfer>0.&&abs(rest.x)>.923){
+      vec2 hand=vec2(1.003-abs(rest.x),rest.y-1.497);
+      float smear=length(vec2(hand.x-.017,hand.y*.49))+.007*sin(rest.z*202.)+.048*grainHeight;
+      float dab=length(hand-vec2(.042,.016));
+      float coverage=1.-smoothstep(.009,.017,min(smear,dab*1.8));
+      base=mix(base,vec3(.139,.006,.008),coverage*min(.94,transfer+.29));
+      shine+=.08*coverage;
+    }
   }else if(id>2.5&&id<4.5){
     rough=id<3.5?.78:.45;shine=id<3.5?.024:.086;fuzz=.057;
     if(rest.y<1.07&&rest.y>.731&&fill>.9){
@@ -256,7 +284,14 @@ void main(){
     shine=.082;rough=.54;fuzz=.08;
     base*=.88+.12*sin(260.*coord.x);
   }else if(id>6.5&&id<7.5){shine=.083;rough=.39;}
-  else if(id>7.5){shine=.32;rough=.21;}
+  else if(id>7.5){
+    float y=rest.y-(south?1.733:official?1.727:1.735);
+    float blink=smoothstep(.57,.98,flinch);
+    float lid=smoothstep(.002-.005*blink,.006-.004*blink,abs(y+.001));
+    vec3 skin=south?vec3(.43,.213,.135):official?vec3(.29,.137,.074):vec3(.18,.068,.036);
+    base=mix(base*.86,skin,lid*blink);
+    shine=.115*(1.-lid);rough=.225;
+  }
   // Warm overhead key, cool edge light, muted canvas bounce.
   vec3 key=mat3(viewMatrix)*vec3(-.482,.73,.485);
   vec3 back=mat3(viewMatrix)*vec3(.533,.538,-.653);
@@ -266,8 +301,8 @@ void main(){
   float bd=sat(dot(n,back));
   float f=1.-sat(dot(n,v));f*=f;
   float sky=sat(dot(n,top));
-  vec3 direct=warm*kd*1.23+cool*bd*1.32+vec3(.22,.21,.19)*sky;
-  vec3 bounce=vec3(.157,.175,.202)*(.78+.22*dot(n,top))*fill;
+  vec3 direct=warm*kd*1.16+cool*bd*1.19+vec3(.22,.21,.19)*sky;
+  vec3 bounce=vec3(.137,.155,.184)*(.78+.22*dot(n,top))*fill;
   vec3 diffuse=base*(bounce+direct);
   diffuse+=vec3(.11,.018,.008)*wrap*sat(.75-abs(dot(n,key)));
   float gloss=1.-rough;
@@ -283,6 +318,13 @@ void main(){
   vec3 ringside=mix(vec3(.22,.43,1.),vec3(1.,.23,.11),smoothstep(-.5,.5,dot(n,lateral)));
   vec3 light=diffuse+glint*spec*shine+f*fuzz*(.36+direct);
   light+=cool*(strip*shine*1.46+edge*edge*f*f*.35);
+  if(detail>.5&&shine>.06){
+    // Rectangular overhead softboxes. Roughness widens the penumbra.
+    vec3 env=refl*mat3(viewMatrix);
+    vec2 box=abs(vec2(abs(env.x)-.46,env.z+.185)) - vec2(.215,.056);
+    float fixture=(1.-smoothstep(.0,.026+rough*.36,max(box.x,box.y)))*smoothstep(.5,.82,env.y);
+    light+=cool*fixture*shine*(.27+.52*f)*(1.-rough);
+  }
   light+=ringside*f*f*sat(.18+n.y)*(.23+shine*.6);
   light+=warm*wrap*.086*f*(1.-kd);
   light+=vec3(.41,.50,.6)*sat(.17+n.y)*f*f*.17;
@@ -306,13 +348,14 @@ export function fighter(model,grain,official){
     origin:new T.Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())
   }))
   const uniforms={grain:{value:grain},joints:{value:palette},handA:{value:new T.Vector3()},handB:{value:new T.Vector3()},
-    bruise:{value:0},bearded:{value:official?0:north?1:.15},eyes:{value:0},detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
+    marks:{value:new T.Vector4(0,0,0,0)},flinch:{value:0},bearded:{value:official?0:north?1:.15},eyes:{value:0},detail:{value:1},sweat:{value:.46},fill:{value:official?.86:1}}
   const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader})
   const mesh=new T.Mesh(geometry,material)
   mesh.frustumCulled=false
   const at=new T.Vector3(),offset=new T.Vector3()
   function apply(p,f,detail,eyes=false){
-    uniforms.bruise.value=Math.min(1,f.wear*.045)
+    uniforms.marks.value.set(f.cheeks?.[0]||0,f.cheeks?.[1]||0,f.stains?.[0]||0,f.stains?.[1]||0)
+    uniforms.flinch.value=f.hurt*(1-f.fold)
     uniforms.eyes.value=+eyes
     uniforms.detail.value=detail
     uniforms.sweat.value=official?.18:Math.min(.85,.46+f.wear*.015)

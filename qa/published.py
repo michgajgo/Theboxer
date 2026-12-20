@@ -11,6 +11,11 @@ with sync_playwright() as pw:
   p.on('pageerror',lambda e:errors.append(str(e)))
   p.on('request',lambda r:responses.append(r.url))
   p.on('response',lambda r:errors.append(r.url) if r.status>=400 else None)
+  p.add_init_script("""Object.defineProperty(navigator,'platform',{value:'MacIntel'})
+  Object.defineProperty(navigator,'maxTouchPoints',{value:5})
+  window.nativeAttempts=0
+  Element.prototype.requestFullscreen=Element.prototype.webkitRequestFullscreen=()=>{window.nativeAttempts++}
+  """)
   p.goto(base+path)
   p.set_default_timeout(18000)
   p.evaluate("""window.attempts=0;Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{window.attempts++;throw new DOMException('Denied','NotAllowedError')}}})""")
@@ -30,7 +35,12 @@ with sync_playwright() as pw:
     p.tap('#lens')
     assert p.inner_text('#lens span')==label
    assert p.is_visible('#fullscreen')
-   print('Live WebKit, three perspectives and fullscreen button OK')
+   p.tap('#fullscreen')
+   assert p.evaluate("document.documentElement.classList.contains('focus') && !nativeAttempts")
+   assert not p.is_visible('#lens') and p.is_visible('#stick')
+   p.tap('#fullscreen')
+   assert p.is_visible('#lens') and not p.evaluate('nativeAttempts')
+   print('Live WebKit, three perspectives and iPad focus toggle without native fullscreen OK')
   p.tap('#stick')
   for key in ['X','Y','Z','A']:p.tap('#buttons [data-key='+key+']')
   assert not any('/pose/' in r or 'infer.js' in r for r in responses)
