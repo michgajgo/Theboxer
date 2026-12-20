@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,"><title>Theboxer</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -40,7 +40,7 @@ dialog p{font-size:14px;line-height:1.65;margin:6px 0;color:#c7ccd3;word-break:k
 [data-key=Z]{--c:#ff968a;left:100%;top:50%}
 [data-key=A]{--c:#81ecc0;left:50%;top:100%}
 #pad{--key:clamp(48px,min(14.6vw,15vh),78px);--space:calc(var(--key)*1.67);--bottom:max(5vh,calc(env(safe-area-inset-bottom) + 10px));--margin:clamp(0px,4vw - 12px,54px);--size:calc(var(--key)*2.36);position:fixed;inset:0;pointer-events:none;-webkit-touch-callout:none}
-#pad *{touch-action:none}
+#pad,#pad *,button,#tools,main{touch-action:none;-webkit-touch-callout:none}
 #stick,#pad button{pointer-events:auto;border-radius:50%;box-shadow:0 5px 14px #0005,inset 0 1px 1px #ffffff21}
 #stick{position:absolute;left:calc(var(--left) + var(--margin));bottom:calc(var(--bottom) + var(--key)*.14);width:var(--size);height:var(--size);display:grid;place-items:center;border:1.5px solid #f4f8ff66;background:radial-gradient(circle,#0e172566 0%,#080e18a8 72%);cursor:grab}
 #stick svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -151,7 +151,7 @@ main.guide #hint{max-width:94vw;font-size:16px}
   </section>
   <p>파란 장갑이 내 선수입니다. 공이 울리면 상대에게 다가가 공격하고, 양손을 올려 막으세요. 3분씩 3라운드 후 심판이 승자를 알립니다.</p>
   <div class="methods"><div><h2>조이스틱</h2>
-  <p>왼쪽 스틱을 끝까지 밀면 빠르게 달립니다. 스틱으로 이동하고 빈 화면을 밀어 직접 방향을 잡으세요. 두 번 탭하면 그 순간 상대 쪽으로 돌아봅니다. 두 손가락을 벌리거나 모아 확대와 축소를 조절하세요.</p>
+  <p>왼쪽 스틱을 살짝 밀면 걷고 끝까지 밀면 전후좌우로 빠르게 이동합니다. 상대에게 접근할 때는 속도를 줄입니다. 스틱으로 이동하고 빈 화면을 밀어 직접 방향을 잡으세요. 두 번 탭하면 확대율은 그대로 두고 상대를 바라봅니다. 두 손가락을 벌리거나 모아 확대와 축소를 조절하세요.</p>
   <ul class="keys">
     <li><b data-key="X">X</b>잽</li><li><b data-key="Y">Y</b>스트레이트</li>
     <li><b data-key="Z">Z</b>좌우 훅 교대</li><li><b data-key="A">A</b>길게 눌러 가드</li>

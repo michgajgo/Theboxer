@@ -142,6 +142,7 @@ def body(name,blend,col,kit,glove,band,ref=False):
  mesh=Mesh();arma=skeleton(name+'Rig')
  skin=name+'Skin';top=name+'Top';pants=name+'Trunks';leather=name+'Glove';belt=name+'Belt';lip=name+'Lip'
  ins(skin,col,.49);ins(top,kit if ref else ('a21b21' if name=='North' else '12499a'),.53);ins(pants,'11141c' if ref else ('181b24' if name=='North' else '101d2e'),.49);ins(leather,glove,.31);ins(belt,band,.43);ins(lip,'804845' if name!='North' else '5c302b')
+ ins('SportCollar','121a21',.67);ins('Silver','707681',.34)
  trans={}
  for prefix,k,s in [('l-','Left',1),('r-','Right',-1)]:
   for part,start,end,root,axis in [('UpperArm','shoulder','elbow',(s*.20,1.475,.015),(s,0,0)),('LowerArm','elbow','hand',(s*.52,1.475,.015),(s,0,0)),('UpperLeg','upper-leg','knee',(s*.116,.984,0),(0,-1,0)),('LowerLeg','knee','ankle',(s*.116,.549,0),(0,-1,0))]:
@@ -213,6 +214,44 @@ def body(name,blend,col,kit,glove,band,ref=False):
    if p.y>1.78:
     crown=min(1,(p.y-1.78)/.07)**2
     p.y+=crown*(.011+.0017*cos(201*p.x+87*p.z) if name=='South' else .006)
+  if p.y>1.61:
+   # Character-specific skull, chin and nasal bridge. Keep eye sockets in place.
+   jaw=math.exp(-((p.y-1.666)/.042)**2)
+   nose=math.exp(-(p.x/.018)**2-((p.y-1.71)/.035)**2)*min(1,max(0,(p.z-.116)/.032))
+   if name=='South':
+    p.z+=.007*nose+.009*jaw*min(1,max(0,p.z/.112))
+    p.x*=1+.115*jaw
+    crown=max(0,(p.y-1.775)/.075)
+    p.y+=crown*(.006+.003*sin(111*p.x+23*p.z)+.012*sin(p.z*23))
+    p.x+=.009*crown;p.z+=.006*crown
+   elif ref:
+    p.x*=1+.19*jaw+.045*math.exp(-((p.y-1.8)/.04)**2)
+    p.z+=.003*nose
+   else:
+    p.x*=1-.084*jaw
+    p.y-=.006*jaw
+    p.z-=.004*nose
+  if ref:
+   h=p.y;x=abs(p.x)
+   # A roomy cotton polo. Ease the abdomen out to an elliptical envelope,
+   # then gather it into the belt. Leave the shoulders free to articulate.
+   if 1.065<h<1.555 and x<.218:
+    drape=min(1,(h-1.065)/.062,(1.555-h)/.126)
+    r=math.hypot(x/.19,(p.z-.012)/.147)
+    crease=.024*sin(90*x+4*h)+.013*sin(45*x-49*h)*math.exp(-((h-1.165)/.082)**2)
+    scale=1+drape*max(0,(1.044+crease)/max(.53,r)-1)
+    p.x*=scale;p.z=.012+(p.z-.012)*scale
+   if .181<x<.391 and h>1.23:
+    sleeve=min(1,(x-.181)/.051,(.391-x)/.04)
+    d=math.hypot(h-1.475,p.z-.015)
+    scale=1+sleeve*max(.08,.087/max(.038,d)-1)
+    p.y=1.475+(h-1.475)*scale;p.z=.015+(p.z-.015)*scale
+   if .15<h<1.086:
+    # Slacks with room through the thigh, knee and cuff.
+    middle=math.copysign(.116,p.x)
+    wide=min(1,(1.086-h)/.25,(h-.15)/.09)
+    scale=1+wide*(.26+.12*math.cos(h*11)+.026*sin(h*113+p.z*14))
+    p.x=middle+(p.x-middle)*scale;p.z*=scale
   if p.y<.14:p.y=max(.025,p.y)
   if p.y<.38 and not ref:p.x*=1.02
   xyz[i]=p;ids[i]=mesh.point(p,ws)
@@ -285,13 +324,23 @@ def body(name,blend,col,kit,glove,band,ref=False):
    mesh.ell((s*.864,1.475,.015),(.103,.035,.057),'Ink',hand,18,10,.69)
    mesh.ell((s*.831,1.451,.065),(.054,.025,.027),'Ink',hand)
  if ref:
-  for i in range(4):mesh.ell((0,1.485-i*.064,.139),(.006,.006,.004),'Ink','Chest',8,6)
-  mesh.ell((0,1.543,.078),(.057,.026,.018),'Ink','Neck')
+  # Rolled collar, folded points, button placket and short sleeve welts.
+  mesh.ell((0,1.54,.022),(.099,.039,.097),'SportCollar','Chest',24,9,.68)
+  for s in [-1,1]:
+   mesh.ell((s*.04,1.507,.115),(.025,.051,.012),'SportCollar','Chest',14,7,.69,.46*s)
+   def cuff(u,t):
+    a=2*pi*u
+    return (s*(.334+t*.02),1.475+.089*cos(a),.015+s*.089*sin(a))
+   mesh.surface(cuff,'SportCollar',('Left' if s>0 else 'Right')+'UpperArm',24,2)
+  mesh.ell((0,1.441,.154),(.012,.061,.008),'SportCollar','Chest',12,7,.58)
+  for i in range(3):mesh.ell((0,1.482-i*.036,.164),(.004,.004,.003),'Silver','Chest',8,6)
+  mesh.ell((.09,1.403,.143),(.038,.004,.006),'SportCollar','Chest',14,6,.49,-.034)
+  mesh.ell((0,1.082,.153),(.031,.017,.008),'Silver','Hips',14,6,.42)
  obj=mesh.build(name,arma)
  # Cut garment edges in place, leaving adjacent faces joined. Blender interpolates the skin groups.
  import bmesh
  bm=bmesh.new();bm.from_mesh(obj.data)
- cuts=[(2,1.542),(0,.354),(0,-.354),(2,1.101)] if ref else [(2,h) for h in (.732,.74,.751,1.015,1.022,1.061,1.069)]
+ cuts=[(2,1.542),(0,.354),(0,-.354),(2,1.101),(2,1.06)] if ref else [(2,h) for h in (.732,.74,.751,1.015,1.022,1.061,1.069)]
  for axis,factor in cuts+[(2,1.793)]:
   normal=Vector((0,0,0));normal[axis]=1
   bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=normal*factor,plane_no=normal,dist=.00001)
@@ -311,7 +360,9 @@ def body(name,blend,col,kit,glove,band,ref=False):
   mat=names[face.material_index]
   if mat in (skin,top,belt,pants) and .42<y<1.60 and x<.475:
    if ref:
-    if y>1.101:face.material_index=names.index(top if x<.354 and y<1.542 else skin)
+    if y>1.101:face.material_index=names.index(top if x<.354 and (y<1.542 or x>.09) else skin)
+    elif y>1.06:face.material_index=names.index(belt)
+    else:face.material_index=names.index(pants)
    else:
     fabric=skin
     if .732<y<1.069:
@@ -370,9 +421,9 @@ import sys
 sys.path.insert(0,str(A))
 import venue
 venue.assemble(export,V,material,scene)
-p=body('South',[.15,.63,.22,1.09],'a96948','192534','103861','8a969f')
-o=body('North',[.72,.08,.2,1.08],'9b5d3e','44161c','a71915','a68452')
-r=body('Official',[.19,.14,.67,.38],'c38d6c','91a6b0','16191d','16191d',True)
+p=body('South',[.035,.035,.93,1.13],'d29771','192534','103861','8a969f')
+o=body('North',[.94,.025,.035,1.08],'8e5036','44161c','a71915','a68452')
+r=body('Official',[.06,.8,.14,.07],'b17a5c','354655','16191d','16191d',True)
 for arm in [p,o,r]:animate(arm,arm==r)
 p.location=V((0,0,.72));p.rotation_euler[2]=pi
 o.location=V((0,0,-.72));r.location=V((-1,0,0));r.rotation_euler[2]=-pi/2

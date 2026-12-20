@@ -49,12 +49,16 @@ with sync_playwright() as pw:
  assert abs(p.evaluate('m.look.yaw')-1.7318)<.05 and p.evaluate('m.look.pitch')<0
  p.evaluate('window.scrollTo(0,0)')
  # Send explicit input times so slow software rendering cannot turn two taps into long presses.
+ p.evaluate('m.zoom(1.4)')
+ scale=p.evaluate('visualViewport.scale')
  now=time.time()
  for off in [0,.15]:
   for stage,dt in [('Start',0),('End',.063)]:
    c.send('Input.dispatchTouchEvent',{'type':'touch'+stage,'timestamp':now+off+dt,'touchPoints':[{'x':316,'y':94,'id':6}] if not dt else []})
  p.wait_for_function('Math.abs(m.look.yaw)<.00001 && !m.look.pitch')
- print('Full rotation and double tap reset passed')
+ assert abs(p.evaluate('m.look.zoom')-1.4)<.001 and p.evaluate('visualViewport.scale')==scale
+ p.evaluate('m.zoom(1/1.4)')
+ print('Full rotation, double tap recenter and unchanged viewport/lens magnification passed')
  assert p.evaluate('m.look.manual')
  for mode in ['eyes','wide','shoulder']:
   p.tap('#lens')
@@ -86,6 +90,14 @@ with sync_playwright() as pw:
   assert p.evaluate(f'Math.abs(m.input.{motion})>.5')
   touch('Cancel')
  print('Manual turn and guard-stick defense passed')
+ for dx,dy in [(0,53),(54,0),(-45,45)]:
+  start=point('#stick',1)
+  touch('Start',start)
+  touch('Move',dict(start,x=start['x']+dx,y=start['y']+dy))
+  p.wait_for_function('m.input.run && m.f[0].run>.5')
+  touch('Cancel')
+  p.wait_for_function('!m.input.run')
+ print('Full deflection retreat, side run and diagonal run passed')
  for key in ['X','Y','Z','Z']:
   p.wait_for_function('!m.f[0].swing && !m.f[0].cool')
   touch('Start',point('#buttons [data-key='+key+']',3))

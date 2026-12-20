@@ -2,9 +2,9 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Baked per vertex. Shade the entire rig with a single draw and a small uniform palette.
-function surface(part,official){
+function surface(part,official,skin){
   const {color,name:n}=part.material,g=part.geometry
-  const c=n==='Hair'?official?new T.Color(.56,.244,.118):new T.Color(.36,.127,.058):color
+  const c=n==='Hair'?skin:color
   const {color:occ,position:p}=g.attributes
   const type=n.endsWith('Glove')?2:n.endsWith('Skin')||n.endsWith('Lip')?1:
     n.endsWith('Top')?3:n.endsWith('Trunks')?4:n==='Hair'?1:n.endsWith('Belt')||n==='Piping'?6:
@@ -29,7 +29,7 @@ function surface(part,official){
         r*=fade;k*=fade;b*=fade
       }
     }
-    if(type===3||type===4){
+    if(!official&&(type===3||type===4)){
       const fold=1+Math.sin(y*131+x*13)*.048+Math.sin(z*100-y*48)*.03
       r*=fold;k*=fold;b*=fold
     }
@@ -105,6 +105,8 @@ void main(){
   float rough=.65,shine=.038,wrap=0.,fuzz=.038;
   vec3 glint=vec3(1.);
   float fleck=0.,scalp=0.,whiskers=0.;
+  bool official=fill<.9;
+  bool south=!official&&bearded<.5;
   if(id>.5&&id<1.5&&rest.y>1.59){
     // In rest space so that the fade follows the head through the entire animation.
     float x=abs(rest.x);
@@ -115,12 +117,24 @@ void main(){
     float soft=.012+.066*(1.-side);
     float temple=smoothstep(.045,.077,x);
     border+=.009*temple+.006*bearded+.0025*sin(69.*rest.x);
+    if(official)border+=.029*side+.008*temple-.032*(1.-side);
+    if(south)border+=.016*(1.-side)+.009*sin(rest.x*33.)*side;
+    if(bearded>.9)border+=.035*(1.-side);
     scalp=smoothstep(border-.014,border+soft,rest.y)*(1.-ear);
     // Stubble softens at the cheek line and stops at the lips.
     float jaw=1.-smoothstep(1.635,1.658+.7*x,rest.y);
     float lip=1.-smoothstep(.021,.031,length(vec2(x,(rest.y-1.658)*2.6)));
     float moustache=(1.-smoothstep(.002,.009,abs(rest.y-1.67+.22*x)))*(1.-smoothstep(.015,.037,x));
     whiskers=(1.-lip)*max(moustache,jaw)*smoothstep(.038,.106,rest.z)*smoothstep(1.57,1.616,rest.y);
+    if(south){
+      float edge=1.686+.46*x-.024*smoothstep(.0,.026,x);
+      float shortBeard=(1.-smoothstep(edge-.016,edge+.014,rest.y))*smoothstep(.04,.075,rest.z);
+      whiskers=max(whiskers,shortBeard*(1.-lip)*smoothstep(1.603,1.642,rest.y));
+    }else if(official){
+      whiskers=.89*moustache*smoothstep(.103,.14,rest.z);
+      float folds=abs(sin(256.*rest.y+32.*x));
+      base*=1.-.16*(1.-smoothstep(.0,.22,folds))*smoothstep(1.764,1.797,rest.y)*side;
+    }else whiskers*=1.-smoothstep(.018,.047,x);
     float orbit=1.-smoothstep(.008,.029,length(vec2(x-.035,(rest.y-1.73)*1.45)));
     float cheekbone=1.-smoothstep(.008,.032,length(vec2(x-.053,(rest.y-1.706)*1.3)));
     base*=1.-.29*orbit-.13*cheekbone;
@@ -163,10 +177,10 @@ void main(){
       base*=1.+fold.g*.64+noise.b*.51;
       grainHeight=noise.b*.84+fold.g*.71;
       if(id<3.5&&rest.y>1.07){
-        float pull=sin(rest.y*118.+abs(rest.x)*24.+fold.r*2.);
-        float folds=1.-smoothstep(.03,.21,abs(rest.y-1.21));
+        float pull=sin(rest.y*81.+abs(rest.x)*44.+fold.r*2.);
+        float folds=1.-smoothstep(.02,.11,abs(rest.y-1.14));
         float seam=1.-smoothstep(.0015,.005,abs(abs(rest.x)-.143+.2*(rest.y-1.29)));
-        base*=1.+.115*pull*folds-.21*seam;
+        base*=1.+.088*pull*folds-.21*seam;
         grainHeight+=.12*folds*pull-.082*seam;
       }
     }else if(id>4.5&&id<5.5){
@@ -193,11 +207,27 @@ void main(){
       base*=1.-front*(.16*under*(1.-smoothstep(.104,.176,x))+.105*core*(ribs+oblique));
       base*=1.-.118*center-.24*(1.-smoothstep(1.069,1.089,h));
     }
+    // An original compass rose in bind space on the right shoulder blade.
+    if(south&&rest.z<-.014&&rest.y>1.29&&rest.y<1.548){
+      vec2 u=(rest.xy-vec2(-.092,1.414))*11.8;
+      float r=length(u), a=atan(u.y,u.x);
+      float ring=1.-smoothstep(.012,.04,min(abs(r-.79),abs(r-.68)));
+      float dial=smoothstep(.54,.75,cos(32.*a))*smoothstep(.52,.62,r)*(1.-smoothstep(.72,.76,r));
+      vec2 q=abs(u);
+      float blade=max(q.x,q.y)+min(q.x,q.y)*4.;
+      float rose=1.-smoothstep(.97,1.035,blade);
+      float ray=min(abs(q.x-q.y)*5.+r,4.);
+      float cross=1.-smoothstep(.64,.705,ray);
+      float ink=max(max(dial,ring),max(.82*cross,rose*(.6+.4*step(0.,sin(4.*a)))));
+      base=mix(base,base*vec3(.064,.119,.16),ink*.91);
+    }
     wrap=.166;rough=.52-.19*sweat;shine=.078+.143*sweat+.57*fleck;
     fuzz=.085;glint=vec3(1.,.91,.82);
-    base=mix(base,vec3(.009,.006,.004)*(1.+grainHeight*2.8),scalp);
-    whiskers=sat(whiskers*(.46+.55*bearded+grainHeight*2.5));
-    base=mix(base,vec3(.012,.006,.004),whiskers);
+    vec3 hair=south?vec3(.02,.011,.006):vec3(.009,.006,.004);
+    if(official)hair=mix(vec3(.029,.023,.021),vec3(.177,.16,.146),smoothstep(.042,.091,abs(rest.x)));
+    base=mix(base,hair*(1.+grainHeight*2.8),scalp);
+    whiskers=sat(whiskers*((south?1.:.68)+grainHeight*2.5));
+    base=mix(base,south?vec3(.047,.023,.013):vec3(.012,.006,.004),whiskers);
     shine*=1.-whiskers*.78;
     wrap*=1.-scalp;shine*=1.-.91*scalp;fuzz*=1.-.82*scalp;rough+=.32*scalp;
   }else if(id>1.5&&id<2.5){
@@ -260,12 +290,13 @@ void main(){
 }`
 export function fighter(model,grain,official){
   const chunks=[]
-  let skeleton,north=false
+  let skeleton,north=false,skin
+  model.traverse(o=>{if(o.isSkinnedMesh&&o.material.name.endsWith('Skin'))skin=o.material.color})
   model.traverse(o=>{
     if(!o.isSkinnedMesh)return
     north||=o.material.name==='NorthSkin'
     skeleton??=o.skeleton
-    chunks.push(surface(o,official))
+    chunks.push(surface(o,official,skin))
   })
   const geometry=mergeGeometries(chunks)
   if(!geometry||skeleton.bones.length!==19)throw Error('Unexpected fighter rig')

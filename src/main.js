@@ -8,8 +8,18 @@ import {idle} from './pose.js'
 import {controller,orbitControl} from './pad.js'
 const $=q=>document.querySelector(q),video=$('video'),button=$('#action'),main=$('main'),hint=$('#hint'),canvas=$('canvas')
 const manual=$('#manual'),swap=$('#switch'),touchStart=$('#touchStart')
+// WebKit can dispatch a native double-tap even on a fixed viewport.
+// Gameplay uses pointer events. Keep button clicks, dialog scrolling and
+// the game's own two-pointer lens control independent of browser zoom.
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false})
+for(const target of [canvas,$('#pad')]){
+  for(const type of ['touchend','gesturestart','gesturechange']){
+    target.addEventListener(type,e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+  }
+}
 const lobby=cover($('#cover'))
 const debug=DEV?lab():null
+let untrackedSince=0
 let live=false,view,input=idle(),audio,starting,last=0,frameTime=0,ready=false
 let mode='title',waiting=false,ended=false
 const settings=display(()=>view)
@@ -40,7 +50,14 @@ function sample(data,t){
   if(mode!=='camera'||manual.open||document.hidden||view?.done)return
   if(!ready){screen(data.hint||'경기 준비 중','','guide');return}
   if(data.pending){freeze();screen(data.hint,'다시 연결','guide');return}
-  if(!data.input){if(live&&data.stalled)view.reduce?.();freeze();screen(data.hint,'','guide');return}
+  if(!data.input){
+    if(live&&data.stalled)view.reduce?.()
+    untrackedSince ||= performance.now()
+    freeze()
+    screen(data.hint,performance.now()-untrackedSince>5500?'다시 연결':'','guide')
+    return
+  }
+  untrackedSince=0
   if(!live){screen();resume()}
   input=data.input;frameTime=t;view.input(input);debug?.attack(input.attack)
   // A synchronous detector may finish just after requestAnimationFrame.
@@ -60,7 +77,6 @@ const pad=controller($('#pad'),next=>{
 const resetPointers=orbitControl(canvas,(x,y,reset)=>{
   if(!live||manual.open||view.done)return
   if(mode==='touch'||reset)view.orbit?.(x,y,reset)
-  if(reset)settings.magnify(1)
 },factor=>{
   if(live&&!manual.open&&!view.done)settings.magnify(factor)
 })
@@ -87,7 +103,7 @@ async function start(){
 }
 function useCamera(){
   unlock();freeze();pad.show(false)
-  mode='camera';waiting=false
+  mode='camera';waiting=false;untrackedSince=0
   screen('카메라 연결 중')
   cam.connect()
   ensureGame()

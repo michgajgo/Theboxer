@@ -3,7 +3,9 @@ Google LLC / The MediaPipe Authors, Apache License 2.0
 https://github.com/google-ai-edge/mediapipe
 https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite
 https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
-Unmodified model, WASM and loaders. The JavaScript API is bundled and minified.
+MediaPipe BlazeFace short-range float16 v1, Google LLC, Apache License 2.0
+https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+Unmodified models, WASM and loaders. The JavaScript API is bundled and minified.
 
 Three.js, Copyright © 2010-2025 three.js authors, MIT
 https://github.com/mrdoob/three.js

@@ -91,21 +91,31 @@ export class Camera {
       if(!await boot)throw Error('Model unavailable')
       if(id!==this.serial)return
       this.lastFrame=this.lastSample=performance.now()
-      let media=-1,notice=0
-      const pump=(time,meta)=>{
+      const decoded=()=>v.getVideoPlaybackQuality?.().totalVideoFrames??v.webkitDecodedFrameCount
+      let media=-1,notice=0,lastCallback=performance.now(),count=decoded()
+      const sampleFrame=meta=>{
         if(id!==this.serial)return
-        if(v.requestVideoFrameCallback)this.cb=v.requestVideoFrameCallback(pump)
-        else this.raf=requestAnimationFrame(pump)
         if(document.hidden||track.muted||v.readyState<2||!v.videoWidth)return
         const current=meta?.mediaTime??v.currentTime
         if(media===current)return
-        media=current;this.lastFrame=performance.now()
+        count=decoded();media=current;this.lastFrame=performance.now()
         if(!this.pending)this.capture(this.lastFrame)
         else this.latest=this.lastFrame
+      }
+      const pump=(time,meta)=>{
+        if(id!==this.serial)return
+        lastCallback=performance.now()
+        if(v.requestVideoFrameCallback)this.cb=v.requestVideoFrameCallback(pump)
+        else this.raf=requestAnimationFrame(pump)
+        sampleFrame(meta)
       }
       this.watch=setInterval(()=>{
         if(document.hidden)return
         const now=performance.now()
+        // WebKit can suspend video frame callbacks on a hidden preview
+        // while the camera clock keeps advancing. Never sample a frozen frame.
+        // currentTime alone also advances when the underlying track freezes.
+        if(now-lastCallback>180&&!v.paused&&decoded()>count)sampleFrame()
         if(now-this.lastFrame>1800||now-this.lastSample>4000){
           if(now-notice>1500){
             notice=now

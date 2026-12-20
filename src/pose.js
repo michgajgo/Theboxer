@@ -34,10 +34,18 @@ export class Tracker{
   reject(hint){this.reset();return {hint}}
   read(poses,t,aspect=4/3){
     if(poses.length!==1)return this.reject(poses.length?'한 명만 화면 안에':'화면 중앙에 서세요')
-    const {p,w=[]}=poses[0]
+    let {p,w=[]}=poses[0]
     const visible=i=>p[i]&&Number.isFinite(p[i].x+p[i].y)&&(p[i].visibility??1)>.32&&p[i].x>=0&&p[i].x<=1&&p[i].y>=0&&p[i].y<=1
     const depth=[11,12].every(j=>w[j]&&Number.isFinite(w[j].x+w[j].y+w[j].z))
-    if(![0,11,12].every(visible))return this.reject('얼굴과 양쪽 어깨가 보이게')
+    // The nose alone is often occluded by a high guard. Two eyes are
+    // enough for the head anchor, never for inferring an invisible hand.
+    if(!visible(0)&&visible(2)&&visible(5)){
+      const l=p[2],r=p[5]
+      p=p.slice()
+      p[0]={x:avg(l.x,r.x),y:avg(l.y,r.y)+Math.abs(l.x-r.x)*aspect*.52}
+    }
+    if(!visible(0))return this.reject('얼굴이 보이게')
+    if(![11,12].every(visible))return this.reject('양쪽 어깨가 보이게')
     const x=avg(p[11].x,p[12].x),y=avg(p[11].y,p[12].y)
     if(t-this.last>340)this.reset()
     // Keep the same ruler when hips cross the lower edge of the image.
@@ -88,7 +96,7 @@ export class Tracker{
       const a=this.stable[0]
       if(a&&(Math.abs(a.x-x)>.14||Math.abs(y-a.y)>.14||Math.abs(head-a.head)>.12))this.stable=[]
       this.stable.push({x,width,cropped,size,vote,t,knees,face,head,shoulder,hips,y,axes})
-      if(this.stable.length<3||t-this.stable[0].t<180)return {hint:'상반신 확인 중'}
+      if(this.stable.length<3||t-this.stable[0].t<160)return {hint:'상반신 확인 중'}
       const lead=this.lastLead||(this.stable.reduce((sum,f)=>sum+f.vote,0)<0?-1:1)
       const mean=k=>this.stable.reduce((v,s)=>v+s[k],0)/this.stable.length
       this.base={cropped,width:mean('width'),axes:baseline(this.stable),x:mean('x'),size:mean('size'),lead,face:mean('face'),head:mean('head'),

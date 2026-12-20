@@ -346,7 +346,7 @@ test('three views, bounded magnification, stable first person and neutral count 
     m.zoom(100);close(m.look.zoom,1.8)
     const end=viewpoint(m,1.43)
     assert.equal(end.shot,mode);assert.ok(start.fov>end.fov&&end.fov>15)
-    m.orbit(0,0,true);close(m.look.zoom,1)
+    m.orbit(0,0,true);close(m.look.zoom,1.8)
   }
   assert.ok(d[0]<.15&&d[1]>1.1&&d[2]>3)
   m.startCount([{index:1,rise:6}]);assert.equal(viewpoint(m,1.4).shot,'ref')
@@ -555,4 +555,49 @@ test('supported rotation steers sooner and reversal starts a fresh observation',
  assert.ok(tr.read(f,1160).input.orbit>0)
  w[12].z=-.19;w[24].z=-.12
  assert.equal(tr.read(f,1190).input.orbit,0)
+})
+import {resolveOverlap} from '../src/subjects.js'
+test('overlapping detections of one tightly cropped face use its anatomically plausible shoulders',()=>{
+  const candidate=(nose,left,right)=>{
+    const p=[]
+    for(const [j,[x,y]] of [[0,nose],[11,left],[12,right]])p[j]={x:x/480,y:y/360}
+    return {p}
+  }
+  const face={boundingBox:{originX:209,originY:103,width:78,height:78}}
+  const smaller=candidate([227,132],[282,187],[246,183])
+  const full=candidate([223,140],[341,194],[207,208])
+  const other=candidate([395,137],[455,203],[336,190])
+  const select=(people,faces)=>resolveOverlap(people,faces,480,360)
+  assert.deepEqual(select([smaller,full],[face]),[full])
+  assert.deepEqual(select([full,smaller],[face]),[full])
+  assert.equal(select([full,other],[face]).length,2)
+  assert.equal(select([full,smaller],[face,face]).length,2)
+  assert.equal(select([full,smaller],[]).length,2)
+})
+test('both eyes can replace a covered nose but a single eye cannot start the game',()=>{
+  const tr=new Tracker(),a=croppedFrame(),p=a[0].p
+  delete p[0]
+  p[2]={x:.53,y:.16}
+  for(let t=0;t<=300;t+=50)assert.ok(!tr.read(a,t).input)
+  p[5]={x:.47,y:.16}
+  for(const t of [350,430])assert.ok(!tr.read(a,t).input)
+  const i=tr.read(a,510).input
+  assert.ok(i&&!i.attack)
+  assert.equal(p[0],undefined)
+  assert.ok(!tr.read([],560).input)
+})
+test('full stick runs away, across and diagonally at close quarters without losing both feet',()=>{
+  for(const [side,forward] of [[0,-1],[1,0],[-1,0],[.707,-.707]]){
+    const m=game(.98),a=m.f[0]
+    m.accept({...idle(),side,forward,run:true,touch:true})
+    for(let i=0;i<62;i++){
+      m.tick(1/120)
+      assert.ok(m.poses[0].boots.some(p=>p.y<.085))
+      assert.ok(m.poses[0].head.y>1.43)
+    }
+    assert.ok(a.run>.9&&a.velocity.length()>1.6)
+    m.accept({...idle(),touch:true})
+    m.tick(.2)
+    assert.ok(a.run<.05&&a.velocity.length()===0)
+  }
 })

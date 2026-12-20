@@ -16,7 +16,7 @@ function solve(start,end,pole,a,b){
 }
 export function actor(index){
   return {index,pos:v(0,0,[.563,-.563,0][index]),yaw:[Math.PI,0,1.57][index],lead:1,guard:0,
-    sway:0,duck:0,retreat:0,nextFoot:0,stride:0,run:0,pull:0,tilt:0,nod:0,turn:0,gaze:0,feint:0,velocity:v(),fall:0,impact:1,fold:0,hurt:0,feet:[],arms:[],swing:null,stress:0,wear:0,cool:0,walk:0}
+    forward:0,sway:0,duck:0,retreat:0,nextFoot:0,stride:0,run:0,pull:0,tilt:0,nod:0,turn:0,gaze:0,feint:0,velocity:v(),fall:0,impact:1,fold:0,hurt:0,feet:[],arms:[],swing:null,stress:0,wear:0,cool:0,walk:0}
 }
 // One support foot stays planted. Predict the next placement from velocity,
 // then ease the landing and rotate the sole from heel lift to toe contact.
@@ -32,12 +32,12 @@ function feet(f,targets,dt){
     if(Math.max(...drift)<=limit)return
     j=f.nextFoot
     if(drift[j]<limit*.54||drift[1-j]>drift[j]+.16)j=1-j
-    const s=steps[j],back=f.retreat>.1
+    const s=steps[j],back=f.retreat>.1||f.forward<-.24
     s.time=0;s.from=s.point.clone()
-    s.duration=back?.198-.033*f.walk:.145-.025*f.walk-.022*f.run
+    s.duration=back?.198-.033*f.walk-.044*f.run:.145-.025*f.walk-.019*f.run
     const ahead=f.velocity.clone().multiplyScalar(s.duration*1.12).clampLength(0,.223+.045*f.run)
     s.target=targets[j].clone().add(ahead)
-    s.height=back?.056:.042+.014*f.walk+.084*f.run
+    s.height=back?.047+.039*f.run:.042+.014*f.walk+.084*f.run
     s.direction=f.forward<0?-1:1
     f.nextFoot=1-j
   }
@@ -66,16 +66,23 @@ export function rig(f,t,dt=0,directive={}){
   const dip=.34*fold+f.duck*(1-extension)+.46*load+(over?.38*extension:0)
   const rush=f.run*(1-extension)*(1-fall)
   const back=f.retreat,relax=back*(1-fall),travel=f.walk*back
+  // Stay in the boxing stance while retreating. Shorten the stance and
+  // let the trailing foot move first, keeping the chin over the hips.
+  const reverse=clamp(-f.forward)*f.walk*(1-back)*(1-fall)
+  const lateral=clamp(f.walk-Math.abs(f.forward))*rush
+  const drive=rush*(1-.86*reverse-.48*lateral)
+  if(reverse>.2&&f.feet.every(s=>s.time>=1)&&!f.reversing)f.nextFoot=f.lead===1?1:0
+  f.reversing=reverse>.2
   const targets=[1,-1].map(s=>local(f.pos,q,s*(ref?.133:.175-.043*relax),.078,
-    ref?.036*s:f.lead*s*(.2+.1*fall-.068*relax)-.12*fall))
+    ref?.036*s:f.lead*s*(.2+.1*fall-.068*relax-.056*reverse-.024*rush)-.12*fall))
   feet(f,targets,dt)
   const shift=.014*breath-.032*f.walk*f.stride+f.sway*.045+.064*pivot*f.lead
   const hip=local(f.pos,q,shift, (ref?.975:.913)+bounce+.009*breath-.475*fall-.029*f.walk-.04*f.hurt-.267*dip+.014*travel*Math.abs(f.stride)+rush*(.059*Math.abs(f.stride)-.034),.042*extension+.019*f.feint+.023*relax-.073*pull)
   const roll=(1-extension)*(1-fall)*(1-f.hurt)*(.032*Math.sin(t*2.34+f.index*3)+.024*breath)
-  const torso=rot(.115+.17*rush+.16*extension+.55*fall-.23*shock+.41*fold+.31*roll+.226*dip+.065*f.feint+.025*relax-.228*pull,(1-.57*relax)*twist+.074*f.stride*travel+.215*f.stride*rush+.23*f.turn*(1-extension)-.14*f.feint-.19*f.lead*pivot,-f.sway*.52+(over?.21*sm.hand*extension:0)+.12*shock*f.impact+roll)
+  const torso=rot(.115+.17*drive+.032*reverse+.16*extension+.55*fall-.23*shock+.41*fold+.31*roll+.226*dip+.065*f.feint+.025*relax-.228*pull,(1-.57*relax)*twist+.074*f.stride*travel+.145*f.stride*drive-.087*f.stride*reverse+.23*f.turn*(1-extension)-.14*f.feint-.19*f.lead*pivot,-f.sway*.52+(over?.21*sm.hand*extension:0)+.12*shock*f.impact+roll)
   if(ref)torso.copy(rot(.028,0,0))
   const chestQ=q.clone().multiply(torso)
-  const pelvisQ=q.clone().multiply(rot(0,twist*.48-.31*pivot*f.lead+.1*f.turn))
+  const pelvisQ=q.clone().multiply(rot(0,twist*.48-.088*rush*f.stride-.31*pivot*f.lead+.1*f.turn))
   const spineQ=pelvisQ.clone().slerp(chestQ,.72)
   const headQ=q.clone().multiply(rot(ref?0:.15+.42*fall-.23*shock+.28*fold+.28*f.nod,ref?directive.look||0:twist*.18+.38*f.gaze+.29*shock*f.impact,-.13*f.sway-.25*f.tilt))
   const spine=local(hip,pelvisQ,0,.09,0),chest=local(spine,spineQ,0,.16,0)
@@ -111,8 +118,8 @@ export function rig(f,t,dt=0,directive={}){
     }
     if(!ref){
       rest.x+=.21*f.sway*(1-extension)
-      rest.y-=rush*(.112+.071*s*f.stride)
-      rest.z+=.165*rush*f.stride*s
+      rest.y-=drive*(.098+.069*s*f.stride)+.022*rush
+      rest.z+=(.15*drive-.056*reverse)*f.stride*s
       rest.y-=.25*dip+.21*relax
       rest.z+=.051*travel*s*f.stride-.023*relax
       rest.z-=.12*pull

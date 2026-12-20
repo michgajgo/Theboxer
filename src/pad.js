@@ -10,7 +10,7 @@ export function controller(root,send){
   const stick=root.querySelector('#stick'),knob=root.querySelector('#knob')
   const buttons=new Map([...root.querySelectorAll('button')].map(b=>[b.dataset.key,b]))
   const held=new Map()
-  let pointer=null,center,dx=0,dy=0,hook=1
+  let pointer=null,center,dx=0,dy=0,hook=1,sprint=false
   const down=k=>[...held.values()].includes(k)
   function update(key){
     const x=pointer===null?Number(down('ArrowRight'))-Number(down('ArrowLeft')):dx
@@ -20,7 +20,9 @@ export function controller(root,send){
     stick.classList.toggle('active',pointer!==null||!!(x||y))
     for(const [k,b] of buttons)b.classList.toggle('active',down(k))
     const input={...idle(),touch:true,...stickAxes(x,y),guard:down('A'),lead:1,steer:Number(down('E'))-Number(down('Q'))}
-    input.run=!input.guard&&input.forward>.78&&Math.hypot(x,y)>.96
+    // Separate engage/release radii prevent thumb jitter at the rim.
+    sprint=!input.guard&&Math.hypot(x,y)>=(sprint?.81:.94)
+    input.run=sprint
     if(input.guard){
       // Holding A makes the stick control head movement. Diagonals weave
       // under an attack; a back pull leaves more room for a counter.
@@ -51,7 +53,7 @@ export function controller(root,send){
     update()
   }
   function clear(){
-    held.clear();pointer=null;dx=dy=0
+    held.clear();pointer=null;dx=dy=0;sprint=false
     knob.style.transform='';stick.classList.remove('active')
     for(const b of buttons.values())b.classList.remove('active')
   }

@@ -76,7 +76,6 @@ export class Match{
   orbit(dx,dy,reset=false){
     if(this.paused||this.phase==='end')return
     const view=this.look
-    if(reset)view.zoom=1
     const face=bearing(this.f[0],this.f[1])
     const home=view.manual?Math.atan2(Math.sin(face-Math.PI),Math.cos(face-Math.PI)):0
     view.yaw=reset?(Math.abs(home)<1e-8?0:home):(view.yaw+dx)%(2*Math.PI)
@@ -187,13 +186,20 @@ export class Match{
     const forward=clamp(x.forward||0,-1,1),side=x.side||0
     f.forward=forward*Math.cos(view)-side*Math.sin(view)
     const pivot=f.swing?.kind==='check'?-f.swing.hand*.76*Math.sin(Math.PI*f.swing.age/f.swing.duration):0
-    const running=x.run&&forward>.55&&!x.guard&&!x.attack&&!f.swing&&f.hurt<.2&&f.pos.distanceTo(other.pos)>1.49
-    f.run+=(Number(!!running)-f.run)*(1-Math.exp(-dt*15))
-    const motion=v(side+pivot,0,forward).clampLength(0,1)
-    f.walk=motion.length()
-    motion.applyQuaternion(rot(0,f.yaw+view)).multiplyScalar(.99+1.26*f.run-.52*f.hurt)
-    if(manual&&!f.walk)f.velocity.set(0,0,0)
-    else f.velocity.lerp(motion,1-Math.exp(-dt*22))
+    const motion=v(side+pivot,0,forward).clampLength(0,1).applyQuaternion(rot(0,f.yaw+view))
+    const toward=other.pos.clone().sub(f.pos)
+    const closing=motion.dot(toward.clone().normalize())>.22
+    const clear=!closing||toward.length()>1.49
+    const running=x.run&&(manual||forward>.55)&&!x.guard&&!x.attack&&!f.swing&&f.hurt<.2&&clear
+    f.run+=(Number(!!running)-f.run)*(1-Math.exp(-dt*(running?11:16)))
+    const backwards=clamp(-f.forward)
+    const lateral=clamp(Math.abs(side))
+    const speed=.99+(1.26-.43*backwards-.26*lateral)*f.run-.52*f.hurt
+    const intent=motion.length()
+    f.walk+=(intent-f.walk)*(1-Math.exp(-dt*16))
+    motion.multiplyScalar(speed)
+    if(manual&&!intent)f.velocity.set(0,0,0)
+    else f.velocity.lerp(motion,1-Math.exp(-dt*(running?14:22)))
     f.pos.addScaledVector(f.velocity,dt)
     if(!f.swing&&x.attack&&!f.cool&&f.hurt<.69){
       const length=({jab:.274,cross:.35,hook:.374,uppercut:.395,overhand:.428,check:.375})[x.attack.kind]
