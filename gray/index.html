@@ -75,8 +75,18 @@ dialog p{font-size:14px;line-height:1.65;margin:6px 0;color:#c7ccd3;word-break:k
 .plate.dark .pendant{filter:brightness(.28)}
 @media(prefers-reduced-motion:reduce){.pendant,.shaft{animation:none}}
 main.home{background:none;display:block}
-main.home #action,main.choose #touchStart,body:has(main.home:not([hidden])) #help{position:fixed;inset:calc(80% - 25px) auto auto calc(50% + clamp(12px,2vh,24px));min-width:0;display:flex;align-items:center;justify-content:center;height:50px;padding:0 5px;border:none;border-radius:0;background:none;white-space:nowrap;color:#fffaeb;letter-spacing:.025em;font:750 clamp(17px,min(5.6vw,3.15vh),32px) system-ui,sans-serif;text-shadow:0 2px 8px #000,0 0 18px #000;transition:opacity .16s}
-body:has(main.home:not([hidden])) #help,main.choose #touchStart{left:auto;right:calc(50% + clamp(12px,2vh,24px));font-weight:550;color:#dbd6c9}
+@font-face{font-family:BlackHan;src:url('../menu.woff') format('woff');font-display:swap}
+body{--menuY:min(81%,calc(100% - 51px - env(safe-area-inset-bottom)))}
+main.home #action,main.choose #touchStart,body:has(main.home:not([hidden])) #help{
+ position:fixed;inset:var(--menuY) auto auto 50%;display:flex;align-items:center;justify-content:center;
+ transform:translateX(-50%) skewX(-9deg);height:max(44px,5.7vh);min-width:156px;padding:0 8px;
+ border:none;border-radius:0;background:none;white-space:nowrap;color:#dedbd2;
+ font:400 clamp(18px,min(5.4vw,3vh),30px)/1 BlackHan,system-ui,sans-serif;letter-spacing:.07em;
+ text-shadow:0 2px 3px #000,0 0 12px #000;transition:opacity .16s,color .16s}
+main.home #action{transform:translate(-50%,-100%) skewX(-9deg);height:max(46px,7.6vh);
+ font-size:clamp(29px,min(9vw,5.6vh),60px);letter-spacing:.015em;color:#ffdf95;
+ text-shadow:0 .05em #925927,0 .1em .15em #000,0 0 .55em #ffc57238}
+main.choose #action{font-size:clamp(24px,min(7.5vw,4.6vh),44px)}
 body:has(main.home:not([hidden])) #help svg,body:has(main.home.choose:not([hidden])) #help{display:none}
 main.home button:hover,body:has(main.home:not([hidden])) #help:hover{color:white;text-shadow:0 0 14px #fff5}
 main.home button:active,#help:active{opacity:.65}
@@ -99,7 +109,7 @@ main.choose #touchStart,main.choose #action{font-size:clamp(15px,min(4.45vw,2.8v
 <canvas id="game"></canvas>
 <video muted playsinline webkit-playsinline style="opacity:0"></video>
 <div id="cover" aria-hidden="true"><div class="plate"><div class="pendant"></div><div class="shaft"></div></div></div>
-<main class="home"><p id="hint" role="status"></p><button id="action">플레이 하기</button><button id="touchStart" hidden>조이스틱으로 플레이</button></main>
+<main class="home"><p id="hint" role="status"></p><button id="action">시작하기</button><button id="touchStart" hidden>조이스틱으로 플레이</button></main>
 <section id="pad" aria-label="조이스틱 조작" hidden>
   <div id="stick" role="group" aria-label="이동 스틱">
     <svg viewBox="0 0 100 100" fill="none" stroke="#eaf4ffac" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
